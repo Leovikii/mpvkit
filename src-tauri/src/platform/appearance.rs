@@ -1,4 +1,5 @@
 use super::desktop;
+use std::sync::atomic::{AtomicU8, Ordering};
 use tauri::Emitter;
 use windows_sys::Win32::{
     Foundation::HWND,
@@ -107,6 +108,8 @@ fn native(hwnd: HWND, dark: bool, allowed: bool, high_contrast: bool) -> bool {
     material
 }
 
+static LAST_MATERIAL: AtomicU8 = AtomicU8::new(0);
+
 pub fn apply(window: &tauri::WebviewWindow) -> bool {
     let environment = desktop::environment();
     // Invalid preference files must remain visible/recoverable, not prevent the window opening.
@@ -150,7 +153,10 @@ pub fn apply(window: &tauri::WebviewWindow) -> bool {
     };
     let _ = window.set_background_color(Some(color));
     // True means DWM accepted and reports MAINWINDOW; OS may visually flatten it while inactive.
-    let _ = window.emit("appearance-changed", material);
+    let encoded = if material { 2 } else { 1 };
+    if LAST_MATERIAL.swap(encoded, Ordering::Relaxed) != encoded {
+        let _ = window.emit("appearance-changed", material);
+    }
     material
 }
 

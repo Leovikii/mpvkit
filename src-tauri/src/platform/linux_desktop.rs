@@ -108,18 +108,23 @@ pub fn system_dark() -> bool {
                 .is_some_and(|name| name.to_lowercase().contains("dark"))
     })
 }
-pub fn environment() -> Environment {
+pub fn theme_state() -> (bool, bool) {
     let settings = gtk::Settings::default();
     let theme = settings
         .as_ref()
         .and_then(|s| s.gtk_theme_name())
         .unwrap_or_default();
+    let high_contrast = theme.to_lowercase().contains("highcontrast")
+        || std::env::var("GTK_THEME")
+            .is_ok_and(|name| name.to_lowercase().contains("highcontrast"));
+    (system_dark(), high_contrast)
+}
+pub fn environment() -> Environment {
+    let (dark, high_contrast) = theme_state();
     Environment {
         languages: system_languages(),
-        dark: system_dark(),
-        high_contrast: theme.to_lowercase().contains("highcontrast")
-            || std::env::var("GTK_THEME")
-                .is_ok_and(|name| name.to_lowercase().contains("highcontrast")),
+        dark,
+        high_contrast,
         material_allowed: false,
     }
 }
@@ -133,12 +138,14 @@ pub fn open_directory(path: &Path) -> Result<()> {
             "paths",
         ));
     }
-    crate::mpv::capture(
-        Path::new("/usr/bin/xdg-open"),
-        &[path.as_os_str().to_owned()],
-        std::time::Duration::from_secs(5),
-    )
-    .map(|_| ())
+    super::command(Path::new("/usr/bin/xdg-open"))
+        .arg(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|_| AppError::new("open_failed", "无法打开目录。", "paths"))?;
+    Ok(())
 }
 
 #[cfg(test)]

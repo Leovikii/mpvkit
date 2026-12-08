@@ -44,7 +44,7 @@
         "ziggy-windows.exe",
         "ziggy-macos"
       ],
-      "modification": "Fixed upstream files are deployed unchanged. MpvKit layout and menus use native uosc.conf and input.conf; original hashes are recorded in source-materials.json."
+      "modification": "Fixed upstream files are deployed unchanged. MpvKit layout, scripts/mpvkit.lua menus and input.conf bindings use native uosc.conf and public messages; original hashes are recorded in source-materials.json."
     },
     {
       "id": "thumbfast",

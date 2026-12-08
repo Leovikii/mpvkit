@@ -28,14 +28,6 @@ impl PendingOperation {
 pub struct PendingDeployment(Mutex<Option<PendingOperation>>);
 
 #[tauri::command]
-pub async fn deployment_status() -> Result<crate::deploy::DeploymentStatus> {
-    let root = platform::app_root()?;
-    tauri::async_runtime::spawn_blocking(move || crate::deploy::status(&root))
-        .await
-        .map_err(|_| AppError::new("worker_failed", "读取安装状态异常结束。", "deploy"))?
-}
-
-#[tauri::command]
 pub async fn preview_maintenance(
     action: String,
     state: State<'_, PendingDeployment>,

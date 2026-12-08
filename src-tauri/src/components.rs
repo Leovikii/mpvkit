@@ -7,7 +7,7 @@ use std::{
     collections::BTreeSet,
     io::{Cursor, Read},
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const MAX_ARCHIVE: u64 = 64 * 1024 * 1024;
@@ -177,6 +177,8 @@ fn receive(
     }
     let mut bytes = Vec::new();
     let mut buffer = [0; 65536];
+    let mut last_percent = None;
+    let mut last_emit = Instant::now();
     loop {
         check_cancel(cancel)?;
         let n = reader
@@ -189,7 +191,17 @@ fn receive(
             return Err(error("asset_size", "下载超过固定大小限制。"));
         }
         bytes.extend_from_slice(&buffer[..n]);
-        progress(bytes.len() as u64);
+        let received = bytes.len() as u64;
+        let percent = (expected > 0).then(|| (received.saturating_mul(100) / expected).min(100));
+        if received == expected
+            || last_percent.is_none()
+            || last_percent != percent
+            || last_emit.elapsed() >= Duration::from_millis(80)
+        {
+            last_percent = percent;
+            last_emit = Instant::now();
+            progress(received);
+        }
     }
     check_cancel(cancel)?;
     if bytes.len() as u64 != expected {
@@ -272,13 +284,13 @@ fn destination(id: &str, name: &str) -> Option<String> {
                 && (!name.starts_with("scripts/uosc/bin/")
                     || name == crate::platform::UOSC_HELPER) =>
         {
-            Some(crate::config::component_path(name))
+            Some(name.to_owned())
         }
         "uosc" if matches!(name, "fonts/uosc_icons.otf" | "fonts/uosc_textures.ttf") => {
-            Some(crate::config::component_path(name))
+            Some(name.to_owned())
         }
-        "subtitle-font" => Some(crate::config::relative!("fonts/LXGWWenKaiScreen.ttf").into()),
-        "thumbfast" => Some(crate::config::relative!("scripts/thumbfast.lua").into()),
+        "subtitle-font" => Some("fonts/LXGWWenKaiScreen.ttf".into()),
+        "thumbfast" => Some("scripts/thumbfast.lua".into()),
         _ => None,
     }
 }
@@ -377,16 +389,16 @@ pub fn unpack(asset: &Asset, bytes: &[u8], cancel: &AtomicBool) -> Result<Vec<Pa
 pub(crate) fn required_paths(id: &str) -> &'static [&'static str] {
     match id {
         "uosc" => &[
-            crate::config::relative!("scripts/uosc/main.lua"),
+            "scripts/uosc/main.lua",
             #[cfg(target_os = "windows")]
-            crate::config::relative!("scripts/uosc/bin/ziggy-windows.exe"),
+            "scripts/uosc/bin/ziggy-windows.exe",
             #[cfg(target_os = "linux")]
-            crate::config::relative!("scripts/uosc/bin/ziggy-linux"),
-            crate::config::relative!("fonts/uosc_icons.otf"),
-            crate::config::relative!("fonts/uosc_textures.ttf"),
+            "scripts/uosc/bin/ziggy-linux",
+            "fonts/uosc_icons.otf",
+            "fonts/uosc_textures.ttf",
         ],
-        "thumbfast" => &[crate::config::relative!("scripts/thumbfast.lua")],
-        "subtitle-font" => &[crate::config::relative!("fonts/LXGWWenKaiScreen.ttf")],
+        "thumbfast" => &["scripts/thumbfast.lua"],
+        "subtitle-font" => &["fonts/LXGWWenKaiScreen.ttf"],
         _ => &[],
     }
 }
@@ -394,6 +406,7 @@ pub(crate) fn required_paths(id: &str) -> &'static [&'static str] {
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
 pub fn prepare_install(
     root: &std::path::Path,
     replace_existing: bool,
@@ -407,6 +420,7 @@ pub fn prepare_install(
     prepare_selected(root, &ids, replace_existing, cancel, progress)
 }
 
+#[cfg(test)]
 pub fn prepare_selected(
     root: &std::path::Path,
     ids: &[String],
@@ -555,7 +569,7 @@ pub(crate) fn license_materials() -> Vec<Payload> {
         ("uosc-go-NOTICES.txt",include_bytes!("../../resources/licenses/uosc-go-NOTICES.txt").as_slice()),
         ("source-materials.json",SOURCE_MATERIALS.as_bytes()),
         ("catalog.json",CATALOG.as_bytes()),
-        ("uosc-MpvKit-modifications.txt", "MpvKit integration, 2026-11-02.\nThe fixed uosc 5.13.0 Lua, fonts and helpers are deployed unchanged. MpvKit provides an independent script-opts/uosc.conf layout and input.conf menus using only public options and messages. No appearance bridge or upstream source patch is deployed.\n".as_bytes()),
+        ("uosc-MpvKit-modifications.txt", "MpvKit integration, 2026-12-07.\nThe fixed uosc 5.13.0 Lua, fonts and helpers are deployed unchanged. MpvKit provides an independent script-opts/uosc.conf layout, scripts/mpvkit.lua menus and input.conf bindings using only public options and messages. No appearance bridge or upstream source patch is deployed.\n".as_bytes()),
         ("THIRD-PARTY.txt", "MpvKit 开发基线第三方材料\n\n这些文本保留固定组件已核对的上游许可与来源，不代表聚合分发材料齐备或发布已验收。\n系统 MPV 由包管理器维护，不随本应用分发。\nuosc 上游附 LGPL2.1 文本，Go 辅助程序内嵌依赖版本及三份模块许可、Go1.23.1许可/PATENTS已保留；Go源码33份独立声明和14个已审阅版权/许可段落已保守保留；完整对应源码及链接适用仍需审阅。\nuosc_icons.otf 与 Google Material Icons Round 固定提交 1c575764826fa5752ddc2bdc6b31ef7cc3233371 原文件逐字节一致，未修改；Apache-2.0 许可原文已保留。Copyright 2019 Google LLC. All Rights Reserved. 纹理字体的完整许可映射仍未完成。\nthumbfast 固定源码及 MPL2 文本未修改。\n完整固定来源见 catalog.json / source-materials.json；releaseReady=false。\n".as_bytes()),
     ];
     files

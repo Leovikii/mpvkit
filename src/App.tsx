@@ -1,10 +1,10 @@
 import { Alert, ActionIcon, Button, Checkbox, Menu, MantineProvider, Modal, NativeSelect, Paper, AppShell, ScrollArea, Tooltip, Accordion, Group, Transition, Text, Title, createTheme } from "@mantine/core";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { errorKey, resolveLocale, translator, type Key } from "./i18n";
-import { defaultAppSettings, defaultSettings, type AppSettings, type Asset, type ConfigurationPreview, type DraftRequest, type Deployment, type Environment, type Installation, type Preview, type Progress, type Report, type Settings, type TaskOutcome } from "./types";
+import { defaultAppSettings, defaultSettings, type AppSettings, type Asset, type ConfigurationPreview, type Deployment, type Environment, type Installation, type Preview, type Progress, type Report, type Settings, type TaskOutcome } from "./types";
 import { TaskProgress } from "./task-progress";
 import { useAppUpdates } from "./app-updates";
 import { brandTheme } from "./brand";
@@ -32,8 +32,8 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const revision = useRef(0);
+  const lastRefresh = useRef(0);
   const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState<Key | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [taskDone, setTaskDone] = useState(false);
   const [taskTitle, setTaskTitle] = useState<Key>("preview");
@@ -47,8 +47,7 @@ export function App() {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [completed, setCompleted] = useState<string[]>([]);
   const [draft, setDraft] = useState<Settings>(defaultSettings);
-  const [savedDraft, setSavedDraft] = useState('');
-  const request = useRef<DraftRequest | null>(null);
+  const [savedDraft, setSavedDraft] = useState(() => JSON.stringify(defaultSettings));
   const [configuration, setConfiguration] = useState<ConfigurationPreview | null>(null);
   const [selectedFile, setSelectedFile] = useState('mpv.conf');
   const [removeCore, setRemoveCore] = useState(false);
@@ -63,10 +62,10 @@ export function App() {
   const dark = !environment.highContrast && (appSettings.theme === "system" ? environment.dark : appSettings.theme === "dark");
   const linux = info.platform === "linux";
   const fontFamily = linux ? 'system-ui, "Noto Sans CJK SC", sans-serif' : '"Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif';
-  const theme = createTheme({ ...brandTheme, respectReducedMotion: true, components: { Accordion: Accordion.extend({defaultProps:{transitionDuration:180}}), Modal: Modal.extend({defaultProps:{transitionProps:{transition:"fade",duration:160,exitDuration:120}}}), Tooltip: Tooltip.extend({defaultProps:{transitionProps:{transition:"fade",duration:120,exitDuration:90}}}), Button: Button.extend({defaultProps:{fw:400,size:"sm"}}) }, defaultRadius: 4, fontFamily, headings:{fontFamily,sizes:{h1:{fontSize:"1.65rem"},h2:{fontSize:"1.15rem"},h3:{fontSize:"1rem"}}}});
+  const theme = useMemo(() => createTheme({ ...brandTheme, respectReducedMotion: true, components: { Accordion: Accordion.extend({defaultProps:{transitionDuration:180}}), Modal: Modal.extend({defaultProps:{transitionProps:{transition:"fade",duration:160,exitDuration:120}}}), Tooltip: Tooltip.extend({defaultProps:{transitionProps:{transition:"fade",duration:120,exitDuration:90}}}), Button: Button.extend({defaultProps:{fw:400,size:"sm"}}) }, defaultRadius: 4, fontFamily, headings:{fontFamily,sizes:{h1:{fontSize:"1.65rem"},h2:{fontSize:"1.15rem"},h3:{fontSize:"1rem"}}}}), [fontFamily]);
   const blocked = !desktop || busy || booting;
   const configurationReady = !!report?.componentsReady && !report.recoveryRequired;
-  const updates = useAppUpdates({desktop, ready:!booting, previews:appSettings.previewUpdates, saving:appSaving, blocked:busy||!!preview||closing, dirty:JSON.stringify(draft)!==savedDraft, version:info.version, t, save:enabled=>saveApp({...appSettings,previewUpdates:enabled}), operation:updateOperation});
+  const updates = useAppUpdates({desktop, ready:!booting, previews:appSettings.previewUpdates, saving:appSaving, blocked:busy||!!preview||closing, dirty:JSON.stringify(draft)!==savedDraft, version:info.version, locale, t, save:enabled=>saveApp({...appSettings,previewUpdates:enabled}), operation:updateOperation});
   const navigationButton = useRef<HTMLButtonElement>(null);
   // Async preview preparation disables its trigger before Mantine can remember it.
   useEffect(() => {
@@ -85,6 +84,7 @@ export function App() {
   }
   async function refresh() {
     const token = ++revision.current;
+    lastRefresh.current = Date.now();
     let state: Report;
     try { state = await invoke<Report>("setup_status"); }
     catch (cause) { if(token===revision.current)setReport(previous=>previous?{...previous,playerReady:false,componentsReady:false}:null); throw cause; }
@@ -111,9 +111,12 @@ export function App() {
   useEffect(() => {
     if (desktop) void boot(); else setBooting(false);
     const update = () => { if (desktop) void appearance().catch(() => setMaterial(false)); };
-    const focus = () => { update(); if (desktop && !busyRef.current) void refresh().catch(setError); };
+    const focus = () => {
+      update();
+      if (desktop && !busyRef.current && Date.now() - lastRefresh.current >= 2000) void refresh().catch(setError);
+    };
     window.addEventListener("focus", focus);
-    const timer = window.setInterval(update, 15000);
+    const timer = window.setInterval(() => { if (desktop) void invoke<boolean>("apply_appearance").then(setMaterial).catch(() => setMaterial(false)); }, 15000);
     const problem = () => { if(desktop) void invoke("log_problem",{code:"frontend_unhandled",phase:"frontend"}).catch(()=>{}); };
     window.addEventListener("error",problem);window.addEventListener("unhandledrejection",problem);
     const listening = desktop ? listen<boolean>("appearance-changed", event=>{setMaterial(event.payload);void invoke<Environment>("desktop_environment").then(setEnvironment).catch(()=>{});}) : null;
@@ -129,11 +132,15 @@ export function App() {
   async function run(action: () => Promise<void>) {
     if (busyRef.current) return;
     if (!preview) previewOrigin.current = document.activeElement as HTMLElement;
-    busyRef.current = true; setBusy(true); setError(null); setNotice(null);
+    busyRef.current = true; setBusy(true); setError(null);
     try { await action(); } catch (cause) { setError(cause); void invoke("log_problem",{code:(cause as {code?:string})?.code??"operation_failed",phase:(cause as {phase?:string})?.phase??"task"}).catch(()=>{}); await refresh().catch(()=>{}); }
     finally { busyRef.current = false; setBusy(false); }
   }
-  function go(next: typeof page) { setPage(next); if (next !== "settings" && desktop && !busyRef.current) void refresh().catch(setError); }
+  function go(next: typeof page) {
+    setPage(next);
+    if (next === "settings" && desktop) void invoke<boolean>("logs_available").then(setLogsAvailable).catch(() => {});
+    if (next !== "settings" && desktop && !busyRef.current) void refresh().catch(setError);
+  }
   const dirty = JSON.stringify(draft) !== savedDraft;
   closeState.current = {dirty,busy};
   useEffect(() => {
@@ -148,18 +155,15 @@ export function App() {
   },[]);
   const saveLabel: Key = report?.configurationInstalled ? "saveConfig" : "installConfig";
   const time = (value: number | null) => value === null ? t("unreadableTime") : new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"medium"}).format(new Date(value));
-  async function prepareSettings(readOnly = false) {
+  async function prepareSettings() {
     if (!configurationReady || busyRef.current) return;
-    retryPreview.current = () => prepareSettings(readOnly);
-    setTaskDone(false); setOutcome(null); setExecuting(false); setCompleted([]); setTaskTitle(readOnly ? "previewConfig" : saveLabel);
+    retryPreview.current = () => prepareSettings();
+    setTaskDone(false); setOutcome(null); setExecuting(false); setCompleted([]); setTaskTitle(saveLabel);
     await run(async () => {
       setPreview({kind:"download",data:null});
       const data = await invoke<ConfigurationPreview>("preview_configuration",{settings:draft,replaceManual:true});
       setConfiguration(data); setSelectedFile(data.files[0].path);
-      request.current = {settings:draft,replaceManual:true,expectedFingerprint:data.fingerprint};
-      if (!readOnly) {
-        setPreview({kind:"playback",data:await invoke<Deployment>("preview_settings",request.current)});
-      } else setPreview({kind:"configuration",data,readOnly});
+      setPreview({kind:"playback",data:await invoke<Deployment>("preview_settings",{settings:draft,replaceManual:true,expectedFingerprint:data.fingerprint})});
     });
   }
   async function core(action: "install" | "upgrade" | "uninstall") {
@@ -169,7 +173,7 @@ export function App() {
   }
   async function installOnly(reapply = false) {
     if (busyRef.current) return;
-    request.current = null; setConfiguration(null); retryPreview.current = () => installOnly(reapply);
+    setConfiguration(null); retryPreview.current = () => installOnly(reapply);
     setTaskDone(false); setOutcome(null); setExecuting(false); setCompleted([]); setTaskTitle(reapply ? "reapplyConfig" : report?.generation ? "repairInstallation" : "quickInstall");
     await run(async () => {
       setPreview({kind:"download",data:null});
@@ -190,7 +194,7 @@ export function App() {
     const pending = preview; if (!pending) return;
     await run(async () => {
       setExecuting(true);
-      if (pending.kind === "download" || pending.kind === "configuration") return;
+      if (pending.kind === "download") return;
       let applied: TaskOutcome;
       {
         let receiving = true;
@@ -204,7 +208,7 @@ export function App() {
         finally { receiving = false; setProgress(null); }
       }
       await refresh().catch(setError);
-      if (pending.kind === "playback" || (pending.kind === "install" && applied.stages.some(s=>s.name==="configuration"&&s.success))) { await loadDraft(); request.current = null; }
+      if (pending.kind === "playback" || pending.kind === "maintenance" || (pending.kind === "install" && applied.stages.some(s=>s.name==="configuration"&&s.success))) { await loadDraft(); }
 
       setTaskDone(true);
     });
@@ -289,7 +293,6 @@ export function App() {
   function previewContent() {
     if (!preview) return null;
 
-    if(preview.kind==="configuration")return null;
     if(preview.kind==="download")return null;
     if (preview.kind === "install") {
       const data = preview.data;
@@ -323,7 +326,6 @@ export function App() {
         {!desktop&&<Alert mb="md">{t("webOnly")}</Alert>}{busy&&!preview&&!progress&&<Text role="status" mb="md">{t("working")}</Text>}
         {booting?<Text role="status">{t("loading")}</Text>:page==="configuration"?playback():appPreferences()}
         {error!=null&&!preview&&<Alert color="red" mt="md" role="alert">{failureText(error)}{action("retry",()=>void run(async()=>{if(!report)await boot();else await refresh();}))}<Fold title={t("details")}><pre>{JSON.stringify(error,null,2)}</pre></Fold>{!linux&&(error as {code?:string})?.code==="winget_missing"&&action("getWinget",()=>void run(async()=>{await invoke("open_app_installer");}))}</Alert>}
-        {notice&&<Text mt="md" role="status" aria-live="polite">{t(notice)}</Text>}
       </div></ScrollArea>{page==="configuration"&&<footer className="save-bar"><Text size="sm" c="dimmed">{t(dirty?"unsaved":report?.configurationInstalled?"saved":"notInstalled")}</Text><Group gap={8} justify="flex-end">
         {report?.generation&&(!enhancementsReady||enhancementsOutdated||!report.settingsReady)&&action("repairInstallation",()=>void installOnly(),false,blocked||!!report.recoveryRequired)}
         {report?.generation?action("uninstall",()=>void uninstall()):action("quickInstall",()=>void installOnly(),true,blocked||!!report?.recoveryRequired)}
@@ -337,18 +339,18 @@ export function App() {
         {t(stage.success?"done":"stageFailed")}{stage.exitCode!==null&&<Text size="sm">{t("exitCode",{code:stage.exitCode})}</Text>}{stage.output&&<Fold title={t("details")}><pre>{stage.output}</pre></Fold>}{stage.error&&<Text size="sm">{failureText(stage.error)}</Text>}{stage.name==="core"&&stage.detected!==null&&<Text size="sm">{t(stage.detected?"coreStillInstalled":"coreNotDetected")}</Text>}
         </Alert>) : t(preview?.kind==="playback"?"saved":"done")}</div> : previewContent()}
       {!taskDone&&preview?.kind==="playback"&&report?.configurationModified&&<Alert color="yellow" mt="md">{t("overwriteHint")}</Alert>}
-      {!taskDone&&configuration&&(preview?.kind==="configuration"||preview?.kind==="playback")&&<>
+      {!taskDone&&configuration&&preview?.kind==="playback"&&<>
         <NativeSelect label={t("configFile")} value={selectedFile} data={configuration.files.map(f=>({value:f.path,label:f.path}))} onChange={e=>setSelectedFile(e.currentTarget.value)}/>
         {configuration.files.filter(f=>f.path===selectedFile).map(f=><div key={f.path}><Text size="xs" c="dimmed" mt="sm">{t("modifiedAt")} · {!f.exists?t("notInstalled"):time(f.modifiedAt)}{f.retained?" · "+t("retainedFile"):""}</Text><pre className="configuration-text">{f.after}</pre>{f.before&&f.before!==f.after&&<Fold title={t("beforeConfig")}><pre>{f.before}</pre></Fold>}</div>)}
       </>}
 
-      {error!=null&&<Alert color="red" mt="md">{failureText(error)}{action("retry",()=>void run(async()=>{if(!report)await boot();else await refresh();}))}<Fold title={t("details")}><pre>{JSON.stringify(error,null,2)}</pre></Fold>{!linux&&(error as {code?:string})?.code==="winget_missing"&&action("getWinget",()=>void run(async()=>{await invoke("open_app_installer");}))}</Alert>}
+      {error!=null&&<Alert color="red" mt="md" role="alert">{failureText(error)}<Fold title={t("details")}><pre>{JSON.stringify(error,null,2)}</pre></Fold>{!linux&&(error as {code?:string})?.code==="winget_missing"&&action("getWinget",()=>void run(async()=>{await invoke("open_app_installer");}))}</Alert>}
       </div></ScrollArea.Autosize>
       <div className="task-footer">
         {completed.length>0&&<Text size="sm" mb="sm">{t("completedItems",{items:completed.join(" · ")})}</Text>}
         {busy&&<TaskProgress label={progress ? t(progress.phase === "download" ? "downloadingUpdate" : progress.phase === "verify-extract" ? "verifyingUpdate" : progress.phase === "package-manager" ? "waitingPackageManager" : progress.phase === "remove-configuration" ? "removingConfiguration" : progress.phase === "install-components" ? "installingComponents" : "preparingUpdate")+(progress.component ? " · "+progress.component : "") : t(executing ? "executingTask" : "preparingUpdate")} percent={progress?.phase === "download" && progress.total > 0 ? Math.min(100,Math.floor(progress.received*100/progress.total)) : null} />}
         <Group justify="flex-end" gap={8}>
-          {error!=null && retryPreview.current ? <Button disabled={busy} onClick={()=>void retryPreview.current?.()}>{t("prepareAgain")}</Button> : taskDone&&outcome?.stages.some(s=>!s.success) ? <Button disabled={busy} onClick={()=>void retryFailed()}>{t("prepareAgain")}</Button> : !taskDone && preview?.kind!=="download" && !(preview?.kind==="configuration"&&preview.readOnly) && <Button disabled={busy||!!hasConflicts} onClick={()=>void confirmPreview()}>{t(previewAction)}</Button>}
+          {error!=null && retryPreview.current ? <Button disabled={busy} onClick={()=>void retryPreview.current?.()}>{t("prepareAgain")}</Button> : taskDone&&outcome?.stages.some(s=>!s.success) ? <Button disabled={busy} onClick={()=>void retryFailed()}>{t("prepareAgain")}</Button> : !taskDone && preview?.kind!=="download" && <Button disabled={busy||!!hasConflicts} onClick={()=>void confirmPreview()}>{t(previewAction)}</Button>}
           {busy&&progress?.phase==="download" ? <Button variant="default" onClick={()=>void invoke("cancel_component_download").catch(setError)}>{t("cancel")}</Button> : <Button variant="default" data-autofocus disabled={busy} onClick={dismissTask}>{t(taskDone||error!=null?"close":"cancel")}</Button>}
         </Group>
       </div>

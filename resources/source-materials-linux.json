@@ -196,6 +196,6 @@
     "deployedSize": 43478,
     "deployedSha256": "bf97dcde4f1b8bd74a5e1c672a436a5584b5db2dc9413ab5585745afd9e1dd8d",
     "modified": false,
-    "method": "Deploy the fixed uosc 5.13.0 release unchanged. Layout and input.conf menus use only public configuration and messages; no appearance bridge or source patch."
+    "method": "Deploy the fixed uosc 5.13.0 release unchanged. Layout, scripts/mpvkit.lua menus and input.conf bindings use only public configuration and messages; no appearance bridge or source patch."
   }
 }

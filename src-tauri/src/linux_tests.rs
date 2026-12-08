@@ -19,7 +19,7 @@ fn linux_configuration_has_no_windows_runtime_paths() {
     let content = |path: &str| {
         String::from_utf8(files.iter().find(|p| p.path == path).unwrap().bytes.clone()).unwrap()
     };
-    let conf = content(crate::config::relative!("mpv.conf"));
+    let conf = content("mpv.conf");
     for line in [
         "gpu-api=vulkan\n",
         "gpu-context=waylandvk\n",
@@ -46,11 +46,8 @@ fn linux_configuration_has_no_windows_runtime_paths() {
             config::Language::English.render(include_str!("../../resources/uosc.conf"))
         )
     );
-    assert!(
-        content(crate::config::relative!("script-opts/thumbfast.conf"))
-            .contains("mpv_path=/usr/bin/mpv\n")
-    );
-    assert!(content(crate::config::relative!("scripts/mpvkit.lua")).contains("local helper = "));
+    assert!(content("script-opts/thumbfast.conf").contains("mpv_path=/usr/bin/mpv\n"));
+    assert!(content("scripts/mpvkit.lua").contains("local helper = "));
     assert!(!files.iter().any(|p| p.path.ends_with(".exe")
         || p.path.ends_with(".dll")
         || p.path.ends_with("fonts.conf")));
@@ -160,7 +157,7 @@ fn arch_wayland_install_playback_and_uninstall() {
     setup::execute(plan).unwrap();
     let entry = root.join(".mpvkit/test-applications/io.github.mpvkit.player.desktop");
     assert!(!entry.exists());
-    let config_file = root.join(crate::config::relative!("mpv.conf"));
+    let config_file = root.join("mpv.conf");
     let socket = root.join("mpv.sock");
     let text = fs::read_to_string(&config_file).unwrap();
     fs::write(
@@ -254,7 +251,7 @@ fn arch_wayland_install_playback_and_uninstall() {
     request(&socket, serde_json::json!(["quit"]));
     wait(|| UnixStream::connect(&socket).is_err());
     assert!(player.wait().unwrap().success());
-    let watch = root.join(crate::config::relative!("watch_later"));
+    let watch = root.join("watch_later");
     assert!(fs::read_dir(&watch).unwrap().next().is_some());
     let mut reopened = platform::command(Path::new("/usr/bin/mpv"))
         .env("XDG_CONFIG_HOME", test_root.join("config"))

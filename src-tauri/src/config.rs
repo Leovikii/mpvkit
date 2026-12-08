@@ -4,24 +4,13 @@ use crate::{
     error::{AppError, Result},
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, path::Path};
+use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 // One revision for the complete preset; UI-only changes do not increment it.
 pub const PRESET_REVISION: u32 = 4;
 
 mod menu;
 pub use menu::Language;
-
-macro_rules! relative {
-    ($name:literal) => {
-        $name
-    };
-}
-pub(crate) use relative;
-
-pub fn component_path(name: &str) -> String {
-    format!("{}{name}", relative!(""))
-}
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -127,11 +116,15 @@ struct Profiles {
     schema_version: u32,
     profiles: BTreeMap<String, BTreeMap<String, String>>,
 }
-pub fn profiles() -> BTreeMap<String, BTreeMap<String, String>> {
-    let profiles: Profiles = serde_json::from_str(include_str!("../../resources/profiles.json"))
-        .expect("embedded profiles");
-    assert_eq!(profiles.schema_version, 1);
-    profiles.profiles
+pub fn profiles() -> &'static BTreeMap<String, BTreeMap<String, String>> {
+    static PROFILES: OnceLock<BTreeMap<String, BTreeMap<String, String>>> = OnceLock::new();
+    PROFILES.get_or_init(|| {
+        let profiles: Profiles =
+            serde_json::from_str(include_str!("../../resources/profiles.json"))
+                .expect("embedded profiles");
+        assert_eq!(profiles.schema_version, 1);
+        profiles.profiles
+    })
 }
 
 pub(crate) mod portable;
@@ -197,17 +190,17 @@ fn base_files(player: &Path, settings: &Settings, language: Language) -> Result<
     ));
     let mut files = vec![
         Payload {
-            path: crate::config::relative!("input.conf").into(),
+            path: "input.conf".into(),
             bytes: language
                 .render(include_str!("../../resources/input.conf"))
                 .into_bytes(),
         },
         Payload {
-            path: crate::config::relative!("mpv.conf").into(),
+            path: "mpv.conf".into(),
             bytes: conf.into_bytes(),
         },
         Payload {
-            path: crate::config::relative!("script-opts/thumbfast.conf").into(),
+            path: "script-opts/thumbfast.conf".into(),
             bytes: format!(
                 "mpv_path={}\nnetwork=no\naudio=no\nhwdec=no\n",
                 player.replace('\\', "/")
@@ -215,7 +208,7 @@ fn base_files(player: &Path, settings: &Settings, language: Language) -> Result<
             .into_bytes(),
         },
         Payload {
-            path: crate::config::relative!("script-opts/uosc.conf").into(),
+            path: "script-opts/uosc.conf".into(),
             bytes: format!(
                 "{}languages={}\n",
                 language.render(include_str!("../../resources/uosc.conf")),
@@ -251,7 +244,7 @@ pub fn runtime_files(language: Language) -> Result<Vec<Payload>> {
     let literal =
         serde_json::to_string(path).map_err(|_| error("helper_path", "无法编码管理器路径。"))?;
     let files = vec![Payload {
-        path: crate::config::relative!("scripts/mpvkit.lua").into(),
+        path: "scripts/mpvkit.lua".into(),
         bytes: language
             .render(include_str!("../../resources/scripts/mpvkit.lua"))
             .replace("__MPVKIT_HELPER__", &literal)
@@ -304,7 +297,7 @@ mod tests {
         let conf = String::from_utf8(
             files
                 .iter()
-                .find(|p| p.path == crate::config::relative!("mpv.conf"))
+                .find(|p| p.path == "mpv.conf")
                 .unwrap()
                 .bytes
                 .clone(),
@@ -317,7 +310,7 @@ mod tests {
             String::from_utf8(
                 files
                     .iter()
-                    .find(|p| p.path == crate::config::relative!("script-opts/thumbfast.conf"))
+                    .find(|p| p.path == "script-opts/thumbfast.conf")
                     .unwrap()
                     .bytes
                     .clone()
@@ -332,7 +325,7 @@ mod tests {
                 generate(&root, &player, &settings)
                     .unwrap()
                     .into_iter()
-                    .find(|p| p.path == crate::config::relative!("mpv.conf"))
+                    .find(|p| p.path == "mpv.conf")
                     .unwrap()
                     .bytes
             )
@@ -359,7 +352,7 @@ mod tests {
         let conf = String::from_utf8(
             files
                 .iter()
-                .find(|f| f.path == crate::config::relative!("mpv.conf"))
+                .find(|f| f.path == "mpv.conf")
                 .unwrap()
                 .bytes
                 .clone(),
@@ -413,7 +406,7 @@ mod tests {
             let conf = String::from_utf8(
                 files
                     .into_iter()
-                    .find(|f| f.path == crate::config::relative!("mpv.conf"))
+                    .find(|f| f.path == "mpv.conf")
                     .unwrap()
                     .bytes,
             )

@@ -1,7 +1,7 @@
 import { Alert, Button, Group, Modal, ScrollArea, Switch, Text } from "@mantine/core";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
-import { errorKey, translator } from "./i18n";
+import { errorKey, translator, type Locale } from "./i18n";
 import { TaskProgress } from "./task-progress";
 
 type Available = { id: string; version: string; notes: string; date: string | null; method: "installer" | "pacman" };
@@ -10,7 +10,7 @@ type Prepared = { id: string; changes: string[] };
 type Progress = { phase: "download" | "verify" | "prepare" | "install"; percent: number | null };
 export function useAppUpdates(props: {
   desktop: boolean; ready: boolean; previews: boolean; saving: boolean; blocked: boolean; dirty: boolean;
-  version: string; t: ReturnType<typeof translator>; save: (enabled: boolean) => Promise<void>;
+  version: string; locale: Locale; t: ReturnType<typeof translator>; save: (enabled: boolean) => Promise<void>;
   operation: (action: () => Promise<void>) => Promise<void>;
 }) {
   const { t } = props;
@@ -74,14 +74,14 @@ export function useAppUpdates(props: {
   const date = update?.date ? new Date(update.date) : null;
   const about = <>
     <div className="setting-row">
-      <div><Text fw={500}>{t("appUpdate")}</Text><Text size="sm" c="dimmed">{props.version}</Text>{status && <Text size="sm" c="dimmed" role="status" aria-live="polite" mt={4}>{status}</Text>}</div>
+      <div><Text size="sm">{t("appUpdate")}</Text><Text size="xs" c="dimmed">{props.version}</Text>{status && <Text size="xs" c="dimmed" role="status" aria-live="polite" mt={4}>{status}</Text>}</div>
       <Group className="row-control" gap={8} justify="flex-end">
         <Button type="button" variant="default" disabled={!props.desktop || !props.ready || checking || running || completed || props.blocked || props.saving} onClick={() => void check()}>{t(checking ? "checkingUpdate" : "checkUpdates")}</Button>
         {update && <Button type="button" variant="default" disabled={props.blocked} onClick={() => setShown(true)}>{t("viewUpdate")}</Button>}
       </Group>
     </div>
     <div className="setting-row">
-      <div><Text component="label" htmlFor="preview-update-switch" id="preview-update-label" fw={500}>{t("previewUpdates")}</Text></div>
+      <div><Text component="label" htmlFor="preview-update-switch" id="preview-update-label" size="sm">{t("previewUpdates")}</Text></div>
       <div className="row-control"><Switch id="preview-update-switch" aria-labelledby="preview-update-label" checked={props.previews} disabled={!props.desktop || props.saving || running || completed || props.blocked} onChange={event => void previews(event.currentTarget.checked)} /></div>
     </div>
   </>;
@@ -89,7 +89,7 @@ export function useAppUpdates(props: {
     {update && <>
       <ScrollArea.Autosize className="update-dialog-scroll" scrollbars="y" type="auto" scrollbarSize={8} viewportProps={{tabIndex:0,role:"region","aria-label":t("appUpdate")}}><div className="update-dialog-padding">
         <Text fw={500}>{props.version} → {update.version}</Text>
-        {date && !Number.isNaN(date.getTime()) && <Text size="sm" c="dimmed" mt={4}>{new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: "long" }).format(date)}</Text>}
+        {date && !Number.isNaN(date.getTime()) && <Text size="sm" c="dimmed" mt={4}>{new Intl.DateTimeFormat(props.locale, { dateStyle: "long" }).format(date)}</Text>}
         <Text fw={500} size="sm" mt="lg" mb={8}>{t("releaseNotes")}</Text>
         <pre className="update-notes" tabIndex={0} aria-label={t("releaseNotes")}>{update.notes || t("noReleaseNotes")}</pre>
         {props.dirty && !completed && <Alert color="orange" mt="md">{t("updateDraft")}</Alert>}

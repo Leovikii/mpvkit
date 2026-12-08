@@ -36,7 +36,11 @@ pub fn wait_command(command: &mut std::process::Command) -> Result<Outcome> {
                 tail.drain(..tail.len() - 8192);
             }
         }
-        String::from_utf8_lossy(&tail).into_owned()
+        let mut start = 0;
+        while start < tail.len() && (tail[start] & 0xC0) == 0x80 {
+            start += 1;
+        }
+        String::from_utf8_lossy(&tail[start..]).into_owned()
     }
     let mut child = command
         .stdout(Stdio::piped())
@@ -130,7 +134,15 @@ pub fn run(action: &str) -> Result<Outcome> {
         terminal
             .status()
             .map_err(|_| AppError::new("package_failed", "无法打开终端。", "system-mpv"))?;
-        let bytes = crate::deploy::read_bytes(&directory.join("result"))?;
+        let result_path = directory.join("result");
+        if !result_path.is_file() {
+            return Err(AppError::new(
+                "package_interrupted",
+                "包管理器窗口已提前关闭，操作未完成。",
+                "system-mpv",
+            ));
+        }
+        let bytes = crate::deploy::read_bytes(&result_path)?;
         if bytes.len() > 128 * 1024 {
             return Err(AppError::new(
                 "package_failed",
@@ -206,8 +218,15 @@ mod tests {
         let flood =
             wait_command(std::process::Command::new("/usr/bin/printf").args(["%20000s", "tail"]))
                 .unwrap();
-        assert_eq!(flood.output.len(), 8192);
+        assert!(flood.output.len() <= 8192);
         assert!(flood.output.ends_with("tail"));
+        let utf8 = wait_command(std::process::Command::new("/usr/bin/sh").args([
+            "-c",
+            "i=0; while [ $i -lt 3000 ]; do printf '中'; i=$((i+1)); done",
+        ]))
+        .unwrap();
+        assert!(!utf8.output.contains('\u{FFFD}'));
+        assert!(utf8.output.ends_with('中'));
         assert!(task_directory("../escape").is_err());
     }
 }

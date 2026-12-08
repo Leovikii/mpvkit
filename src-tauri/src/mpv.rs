@@ -9,8 +9,9 @@ use std::{
     ffi::OsString,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::Mutex,
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 pub fn capture(executable: &Path, args: &[OsString], timeout: Duration) -> Result<String> {
@@ -134,7 +135,33 @@ pub fn fixture_player(root: &Path) -> PathBuf {
     player
 }
 
-pub fn inspect(executable: &Path) -> Result<MpvInfo> {
+#[derive(Clone, Debug)]
+struct CachedProbe {
+    executable: PathBuf,
+    len: u64,
+    modified: Option<SystemTime>,
+    info: MpvInfo,
+}
+
+static PROBE_CACHE: Mutex<Option<CachedProbe>> = Mutex::new(None);
+
+fn file_signature(executable: &Path) -> Option<(u64, Option<SystemTime>)> {
+    let meta = std::fs::metadata(executable).ok()?;
+    meta.is_file().then(|| (meta.len(), meta.modified().ok()))
+}
+
+pub fn inspect_managed(executable: &Path, use_cache: bool) -> Result<MpvInfo> {
+    let signature = file_signature(executable);
+    if use_cache
+        && let Some((len, modified)) = signature
+        && let Ok(guard) = PROBE_CACHE.lock()
+        && let Some(cached) = guard.as_ref()
+        && cached.executable == executable
+        && cached.len == len
+        && cached.modified == modified
+    {
+        return Ok(cached.info.clone());
+    }
     let query = |option: &str| {
         capture(
             executable,
@@ -159,6 +186,26 @@ pub fn inspect(executable: &Path) -> Result<MpvInfo> {
         })?
         .to_owned();
     let options = query("--list-options")?;
+    verify_required_options(&options)?;
+    verify_managed_options(executable, &options)?;
+    let info = MpvInfo {
+        executable: executable.to_path_buf(),
+        version,
+    };
+    if let Some((len, modified)) = signature
+        && let Ok(mut guard) = PROBE_CACHE.lock()
+    {
+        *guard = Some(CachedProbe {
+            executable: executable.to_path_buf(),
+            len,
+            modified,
+            info: info.clone(),
+        });
+    }
+    Ok(info)
+}
+
+fn verify_required_options(options: &str) -> Result<()> {
     for required in ["--config-dir", "--load-scripts", "--terminal"] {
         if !options
             .lines()
@@ -171,22 +218,10 @@ pub fn inspect(executable: &Path) -> Result<MpvInfo> {
             ));
         }
     }
-    Ok(MpvInfo {
-        executable: executable.to_path_buf(),
-        version,
-    })
+    Ok(())
 }
 
-pub fn ensure_managed_options(executable: &Path) -> Result<()> {
-    let output = capture(
-        executable,
-        &[
-            "--no-config".into(),
-            "--load-scripts=no".into(),
-            "--list-options".into(),
-        ],
-        Duration::from_secs(3),
-    )?;
+fn verify_managed_options(executable: &Path, output: &str) -> Result<()> {
     let available: std::collections::BTreeSet<_> = output
         .lines()
         .filter_map(|line| line.split_whitespace().next())
@@ -249,6 +284,8 @@ pub fn ensure_managed_options(executable: &Path) -> Result<()> {
             ));
         }
     }
+    #[cfg(not(target_os = "linux"))]
+    let _ = executable;
     for key in keys {
         if !available.contains(format!("--{key}").as_str()) {
             return Err(AppError::new(
@@ -259,4 +296,51 @@ pub fn ensure_managed_options(executable: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+pub fn inspect(executable: &Path) -> Result<MpvInfo> {
+    let query = |option: &str| {
+        capture(
+            executable,
+            &[
+                "--no-config".into(),
+                "--load-scripts=no".into(),
+                option.into(),
+            ],
+            Duration::from_secs(3),
+        )
+    };
+    let version = query("--version")?;
+    let version = version
+        .lines()
+        .find(|line| line.starts_with("mpv ") && line.len() < 512)
+        .ok_or_else(|| {
+            AppError::new(
+                "invalid_version",
+                "所选文件未返回可识别的 MPV 版本。",
+                "inspect",
+            )
+        })?
+        .to_owned();
+    let options = query("--list-options")?;
+    verify_required_options(&options)?;
+    Ok(MpvInfo {
+        executable: executable.to_path_buf(),
+        version,
+    })
+}
+
+#[cfg(test)]
+pub fn ensure_managed_options(executable: &Path) -> Result<()> {
+    let output = capture(
+        executable,
+        &[
+            "--no-config".into(),
+            "--load-scripts=no".into(),
+            "--list-options".into(),
+        ],
+        Duration::from_secs(3),
+    )?;
+    verify_managed_options(executable, &output)
 }

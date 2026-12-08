@@ -111,8 +111,8 @@ local function submenu(item, title)
     end
     return {id=item, title=title, items=items}
 end
-local function action(title, binding)
-    return {title=title, value={'script-binding', binding}}
+local function action(title, binding, separator)
+    return {title=title, value={'script-binding', binding}, separator=separator}
 end
 local function menu_data()
     local items = {
@@ -123,14 +123,12 @@ local function menu_data()
         action('__PLAYLIST__','uosc/items'), action('__SUBTITLES__','uosc/subtitles'),
         action('__AUDIO__','uosc/audio'), action('__CHAPTERS__','uosc/chapters'),
         action('__VIDEO__','uosc/video'), action('__EDITIONS__','uosc/editions'),
-        action('__STREAM__','uosc/stream-quality'),
+        action('__STREAM__','uosc/stream-quality', true),
         action('__OPEN__','uosc/open-file'), action('__DEVICE__','uosc/audio-device'),
         action('__INFO__','stats/display-stats-toggle'), action('__FOLDER__','uosc/show-in-directory'),
-        action('__CONFIG__','uosc/open-config-directory'), action('__CONSOLE__','commands/open'),
+        action('__CONFIG__','uosc/open-config-directory'), action('__CONSOLE__','commands/open', true),
         {title='__QUIT__', value={'quit'}},
     }
-    items[13].separator = true
-    items[19].separator = true
     return {type='mpvkit-menu', items=items, search_submenus=true}
 end
 local function menu(submenu_id)
