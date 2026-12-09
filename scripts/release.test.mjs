@@ -9,15 +9,15 @@ import { prepareRelease } from './prepare-release.mjs';
 import { publishRelease } from './publish-release.mjs';
 
 const source = { automatic: true, repository: 'Leovikii/mpvkit', sha: 'a'.repeat(40), token: 'test-token' };
-function publicationFixture(t) {
+function publicationFixture(t, version = versionCheck()) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mpvkit-publish-'));
   const directory = path.join(root, 'release'); fs.mkdirSync(directory);
   t.after(() => fs.rmSync(root, { recursive: true }));
   const files = ['SHA256SUMS', 'latest.json', 'MpvKit-setup.exe', 'MpvKit-setup.exe.sig', 'mpvkit.pkg.tar.zst', 'mpvkit.pkg.tar.zst.tauri.sig'];
   for (const file of files) fs.writeFileSync(path.join(directory, file), 'fixture');
-  const version = versionCheck(), tag = 'v' + version;
+  const tag = 'v' + version;
   const assets = files.map(name => ({ name, digest: 'sha256:' + digest(fs.readFileSync(path.join(directory, name))) }));
-  const current = { tag_name: tag, draft: false, prerelease: true, assets };
+  const current = { tag_name: tag, draft: false, prerelease: version.includes('-'), assets };
   const calls = [], created = [];
   let releases = [], apiStatus = 200;
   const options = { tag, token: 'test-token', repository: 'Leovikii/mpvkit', directory, run(program, args) {
@@ -49,7 +49,15 @@ function publicationFixture(t) {
 }
 
 test('publication creates a public release and uploads the manifest only after verified packages', async t => {
-  const f = publicationFixture(t);
+  const f = publicationFixture(t, '0.2.0-rc.1');
+  const currentVersion = versionCheck();
+  const versionFiles = ['package.json', 'src-tauri/tauri.conf.json', 'src-tauri/Cargo.toml'];
+  const readFile = fs.readFileSync;
+  t.mock.method(fs, 'readFileSync', (file, ...args) => {
+    if (file === 'docs/v0.2.0-rc.1/notes.md') return '# Preview notes\n';
+    const content = readFile(file, ...args);
+    return versionFiles.includes(file) ? content.replace(`"${currentVersion}"`, '"0.2.0-rc.1"') : content;
+  });
   await publishRelease(f.options);
   assert.equal(f.created.length, 1);
   assert.equal(f.created[0].draft, false);
@@ -67,6 +75,15 @@ test('publication creates a public release and uploads the manifest only after v
   assert(!workflow.includes('arch_package')); assert(!workflow.includes('aur-recipe'));
   assert.match(workflow, /needs: \[prepare, package\]/);
   assert(workflow.indexOf('node .local/workflow/scripts/verify-release.mjs gate') < workflow.indexOf('node .local/workflow/scripts/publish-release.mjs'));
+});
+
+test('stable releases become latest after their files are uploaded', async t => {
+  const f = publicationFixture(t, '0.2.0');
+  await publishRelease(f.options);
+  assert.equal(f.created[0].draft, false);
+  assert.equal(f.created[0].prerelease, false);
+  assert.equal(f.created[0].make_latest, 'true');
+  assert(f.calls.filter(args => args[1] === 'upload').at(-1)[3].endsWith('latest.json'));
 });
 
 test('license materials remain required without blocking on review bookkeeping', t => {

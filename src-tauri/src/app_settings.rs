@@ -96,7 +96,7 @@ pub fn read(root: &Path) -> Result<AppSettings> {
 }
 pub fn save(root: &Path, settings: AppSettings) -> Result<AppSettings> {
     settings.validate()?;
-    let _lock = deploy::acquire(root)?;
+    let _lock = deploy::lock_target(root)?;
     let mut record = load(root)?;
     record.settings = settings.clone();
     write(root, &record)?;

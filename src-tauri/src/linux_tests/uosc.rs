@@ -44,6 +44,7 @@ pub(super) fn verify(root: &Path, media: &Path, extended: bool) {
     let spawn_player = |name: &str, extra: &[&str], source: &Path| {
         let _ = fs::remove_file(&socket);
         let child = platform::command(Path::new("/usr/bin/mpv"))
+            .args(software_vulkan())
             .env("MPV_HOME", &config)
             .args([
                 "--ao=null",
@@ -211,9 +212,9 @@ pub(super) fn verify(root: &Path, media: &Path, extended: bool) {
     std::thread::sleep(Duration::from_millis(250));
     let data = inspect();
     click(&data["controls"]["2"]);
-    assert_eq!(get("pause"), false);
+    wait(|| get("pause") == false);
     request(&socket, json!(["keypress", "SPACE"]));
-    assert_eq!(get("pause"), true);
+    wait(|| get("pause") == true);
     let open_speed = || {
         click(&inspect()["controls"]["10"]);
         wait(|| inspect()["menu"]["type"] == "mpvkit-menu");
@@ -293,6 +294,34 @@ pub(super) fn verify(root: &Path, media: &Path, extended: bool) {
     }
     request(&socket, json!(["quit"]));
     assert!(child.wait().unwrap().success());
+    // A landscape reference can hit the width limit before the height limit.
+    // Use independent native references to measure both sides of the autofit box.
+    let mut max_w = fit_bounds["w"].as_f64().unwrap();
+    let mut max_h = fit_bounds["h"].as_f64().unwrap();
+    if extended && reference_outputs.as_array().unwrap().len() == 1 {
+        for (label, aspect, axis) in [
+            ("wide-reference", "4:1", "w"),
+            ("tall-reference", "1:4", "h"),
+        ] {
+            child = launch(
+                label,
+                &[
+                    &format!("--screen-name={actual_output}"),
+                    &format!("--video-aspect-override={aspect}"),
+                ],
+                media,
+            );
+            assert_eq!(get("display-names"), reference_outputs);
+            let bound = get("osd-dimensions")[axis].as_f64().unwrap();
+            if axis == "w" {
+                max_w = bound;
+            } else {
+                max_h = bound;
+            }
+            request(&socket, json!(["quit"]));
+            assert!(child.wait().unwrap().success());
+        }
+    }
     let mut startup_cases = Vec::new();
     for (name, size) in [
         ("1080p", "1920x1080"),
@@ -332,10 +361,14 @@ pub(super) fn verify(root: &Path, media: &Path, extended: bool) {
         let outputs = get("display-names");
         let checked = outputs.as_array().unwrap().len() == 1 && outputs == reference_outputs;
         if checked {
-            let max_w = fit_bounds["w"].as_f64().unwrap();
-            let max_h = fit_bounds["h"].as_f64().unwrap();
-            assert!(w <= max_w + 2.0 && h <= max_h + 2.0);
-            assert!((w - max_w).abs() <= 2.0 || (h - max_h).abs() <= 2.0);
+            assert!(
+                w <= max_w + 2.0 && h <= max_h + 2.0,
+                "{name}: {w}x{h} exceeds {max_w}x{max_h}"
+            );
+            assert!(
+                (w - max_w).abs() <= 2.0 || (h - max_h).abs() <= 2.0,
+                "{name}: {w}x{h} does not reach {max_w}x{max_h}"
+            );
         } else {
             assert!(
                 fs::read_to_string(output.join(format!("{name}.log")))

@@ -127,14 +127,18 @@ pub fn prepare_install(
     let expected = config::portable::fingerprint(root)?;
     let settings = config::manager_settings(root, settings)?;
     let report = setup::status(root)?;
-    if reapply {
-        setup::require_components(root)?;
-    }
     if report.recovery_required {
         return Err(AppError::new(
             "recovery_required",
             "请先恢复未完成操作。",
             "install",
+        ));
+    }
+    if reapply && !report.components_ready {
+        return Err(AppError::new(
+            "components_required",
+            "请先安装或修复播放器。",
+            "setup",
         ));
     }
     if report.player_installed && !report.player_ready {
@@ -323,8 +327,7 @@ fn execute_steps(
                         "install",
                     ));
                 }
-                crate::mpv::inspect(&player)?;
-                crate::mpv::ensure_managed_options(&player)?;
+                crate::mpv::inspect_managed(&player, false)?;
                 if needs_core {
                     files.guard(player.clone(), deploy::file_hash(&player)?);
                 }

@@ -62,7 +62,6 @@ export const messages = {
   discardDraft: ["未保存的配置将丢失。", "Unsaved configuration will be lost."],
   discardAndClose: ["放弃并退出", "Discard and exit"],
   saveConfig: ["保存配置", "Save configuration"],
-  previewConfig: ["预览配置", "Preview configuration"],
   configFile: ["配置文件", "Configuration file"],
   retainedFile: ["保留", "Retained"],
   saved: ["已保存", "Saved"],
@@ -100,9 +99,7 @@ export const messages = {
 
 
   working: ["处理中…","Working…"],
-  status: ["状态", "Status"],
-  playback: ["播放设置", "Playback settings"],
-  maintenance: ["维护", "Maintenance"],
+  packageInterrupted: ["包管理器窗口已提前关闭，未收到结果。", "Package manager window closed before reporting a result."],
   settings: ["设置","Settings"],
 
 
@@ -112,7 +109,6 @@ export const messages = {
   ready: ["已就绪", "Ready"],
   missing: ["需要修复", "Needs repair"],
   notInstalled: ["未安装", "Not installed"],
-  download: ["下载组件", "Download components"],
   install: ["安装", "Install"],
   details: ["查看详情", "View details"],
   cancel: ["取消", "Cancel"],
@@ -128,7 +124,7 @@ export const messages = {
   downloadCancelled: ["已取消，安装未改变。", "Cancelled. Your installation was not changed."],
   quality: ["画质","Quality"],
   balanced: ["均衡", "Balanced"],
-  powerSaving: ["节能","Efficient"],
+  powerSaving: ["节能","Power saving"],
   highQuality: ["高画质", "High quality"],
   defaultApps: ["设置默认应用", "Open Default apps"],
   recoverHint: ["恢复上次未完成的操作。", "Recover the unfinished operation."],
@@ -168,6 +164,7 @@ export function errorKey(error: unknown): Key {
   if (code === "core_unusable") return "coreUnusable";
   if (code === "mpv_ambiguous") return "mpvAmbiguous";
   if (code === "winget_missing") return "wingetMissing";
+  if (code === "package_interrupted") return "packageInterrupted";
   if (code === "update_authorization_cancelled") return "updateCancelled";
   if (code === "update_package_unmanaged") return "updatePackageUnmanaged";
   if (code.startsWith("update_package_") || code === "update_authorization_failed") return "updatePackageFailure";

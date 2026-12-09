@@ -123,6 +123,10 @@ jobs:
           $version = (Get-Content package.json | ConvertFrom-Json).version
           $installer = "src-tauri/target/release/bundle/nsis/MpvKit_${version}_x64-setup.exe"
           Copy-Item -LiteralPath $installer, "$installer.sig" -Destination .local/release/
+      - name: Windows acceptance on the signed release installer
+        if: runner.os == 'Windows' && github.ref == 'refs/heads/main' && needs.prepare.outputs.tag == 'v0.2.0'
+        timeout-minutes: 8
+        run: node scripts/test-windows-installer.mjs --candidate
       - name: Arch native package and updater signature
         if: runner.os == 'Linux'
         env:

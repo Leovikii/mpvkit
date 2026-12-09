@@ -53,11 +53,48 @@ fn identity(path: &Path) -> Result<String> {
     }
 }
 
+fn path_eq(a: &Path, b: &Path) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        a.components()
+            .map(|c| c.as_os_str().to_ascii_lowercase())
+            .eq(b.components().map(|c| c.as_os_str().to_ascii_lowercase()))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        a == b
+    }
+}
+
+fn path_starts_with(path: &Path, base: &Path) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let mut path_parts = path
+            .components()
+            .map(|c| c.as_os_str().to_ascii_lowercase());
+        let mut base_parts = base
+            .components()
+            .map(|c| c.as_os_str().to_ascii_lowercase());
+        loop {
+            match (base_parts.next(), path_parts.next()) {
+                (None, _) => return true,
+                (Some(_), None) => return false,
+                (Some(b), Some(p)) if b != p => return false,
+                (Some(_), Some(_)) => {}
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        path.starts_with(base)
+    }
+}
+
 pub fn validate_root(root: &Path) -> Result<()> {
     platform::validate_local_path(root)?;
     if root.parent().is_none()
-        || platform::default_root()?.starts_with(root)
-        || std::env::current_exe().is_ok_and(|p| p.starts_with(root))
+        || path_starts_with(&platform::default_root()?, root)
+        || std::env::current_exe().is_ok_and(|p| path_starts_with(&p, root))
         || [
             "HOME",
             "USERPROFILE",
@@ -68,7 +105,7 @@ pub fn validate_root(root: &Path) -> Result<()> {
         ]
         .iter()
         .filter_map(std::env::var_os)
-        .any(|v| Path::new(&v) == root)
+        .any(|v| path_eq(Path::new(&v), root))
     {
         return Err(error(
             "unsafe_target_root",
@@ -81,18 +118,18 @@ pub fn validate_root(root: &Path) -> Result<()> {
         "/sbin", "/lib64",
     ]
     .iter()
-    .any(|p| root.starts_with(p))
+    .any(|p| path_starts_with(root, Path::new(p)))
     {
         return Err(error("unsafe_target_root", "不能删除系统目录。"));
     }
     #[cfg(target_os = "linux")]
     if ["/tmp", "/mnt", "/media", "/srv"]
         .iter()
-        .any(|p| root == Path::new(p))
+        .any(|p| path_eq(root, Path::new(p)))
         || std::env::var_os("HOME").is_some_and(|home| {
             [".config", ".cache", ".local/state"]
                 .iter()
-                .any(|p| root == Path::new(&home).join(p))
+                .any(|p| path_eq(root, &Path::new(&home).join(p)))
         })
     {
         return Err(error(
@@ -110,7 +147,7 @@ pub fn validate_root(root: &Path) -> Result<()> {
     ]
     .iter()
     .filter_map(std::env::var_os)
-    .any(|p| root.starts_with(p))
+    .any(|p| path_starts_with(root, Path::new(&p)))
     {
         return Err(error("unsafe_target_root", "不能删除系统目录。"));
     }
@@ -309,5 +346,21 @@ mod tests {
         assert!(execute(&plan).is_err());
         assert!(root.join("new.conf").exists());
         assert!(validate_root(Path::new("/usr/share/mpv")).is_err());
+    }
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn mixed_case_system_and_user_roots_are_rejected_on_windows() {
+        let windir = std::env::var_os("WINDIR").expect("WINDIR");
+        let lower_windir = PathBuf::from(windir.to_string_lossy().to_ascii_lowercase());
+        assert_eq!(
+            validate_root(&lower_windir.join("mpv")).unwrap_err().code,
+            "unsafe_target_root"
+        );
+        let appdata = std::env::var_os("APPDATA").expect("APPDATA");
+        let upper_appdata = PathBuf::from(appdata.to_string_lossy().to_ascii_uppercase());
+        assert_eq!(
+            validate_root(&upper_appdata).unwrap_err().code,
+            "unsafe_target_root"
+        );
     }
 }

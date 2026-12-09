@@ -30,7 +30,7 @@ export function stageArch(out, executable = 'src-tauri/target/release/mpvkit') {
   assert(!fs.existsSync(path.join(out, 'stage')), 'Use a fresh staging directory');
   const copy = (source, dest) => {
     const target = path.join(out, 'stage', dest);
-    fs.mkdirSync(path.dirname(target), { recursive: true }); fs.copyFileSync(source, target);
+    fs.mkdirSync(path.dirname(target), { recursive: true }); fs.copyFileSync(source, target); fs.chmodSync(target, 0o644);
   };
   copy(executable, 'usr/bin/mpvkit'); fs.chmodSync(path.join(out, 'stage/usr/bin/mpvkit'), 0o755);
   copy('packaging/io.github.mpvkit.desktop', 'usr/share/applications/io.github.mpvkit.desktop');

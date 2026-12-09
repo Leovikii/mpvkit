@@ -334,6 +334,7 @@ pub fn status(root: &Path) -> Result<DeploymentStatus> {
     })
 }
 
+#[cfg(test)]
 pub fn prepare_install(
     root: &Path,
     payloads: Vec<Payload>,
@@ -592,6 +593,7 @@ fn make_plan(
     })
 }
 
+#[cfg(test)]
 pub fn prepare_uninstall(root: &Path) -> Result<DeploymentPlan> {
     let mut plan = prepare_install(root, vec![], false, BTreeMap::new())?;
     plan.journal.new_manifest = None;
@@ -868,13 +870,27 @@ impl DeploymentPlan {
     }
 
     pub(crate) fn guard(&mut self, path: PathBuf, hash: Option<String>) {
-        self.guards.push((path, hash));
+        if !self
+            .guards
+            .iter()
+            .any(|(existing, expected)| existing == &path && expected == &hash)
+        {
+            self.guards.push((path, hash));
+        }
     }
 }
 
 pub fn execute(plan: DeploymentPlan) -> Result<DeploymentStatus> {
     plan.require_payloads()?;
-    validate_plan(&plan)?;
+    if plan.created.elapsed() > Duration::from_secs(300) {
+        return Err(error("stale_preview", "部署预览已过期，请重新预览。"));
+    }
+    if !plan.preview.conflicts.is_empty() {
+        return Err(error(
+            "file_conflict",
+            "发现用户文件或修改，请保留并处理冲突。",
+        ));
+    }
     let root = &plan.preview.root;
     let _lock = acquire(root)?;
     if status(root)?.recovery_required {
@@ -967,7 +983,7 @@ fn recovery_conflicts(root: &Path, journal: &Journal) -> Result<Vec<String>> {
     }
     let current = read_optional(&control(root, "install.json")?)?;
     if current != journal.old_manifest && current != journal.new_manifest {
-        conflicts.push("安装记录".into());
+        conflicts.push(".mpvkit/install.json".into());
     }
     Ok(conflicts)
 }
@@ -1128,7 +1144,7 @@ pub(crate) fn script_conflicts(root: &Path, manifest: &InstallManifest) -> Resul
     if !manifest.components.contains_key("uosc") {
         return Ok(vec![]);
     }
-    let prefix = crate::config::relative!("scripts/");
+    let prefix = "scripts/";
     let directory = root.join(&manifest.config_directory).join("scripts");
     platform::validate_local_path(&directory)?;
     let entries = match fs::read_dir(&directory) {
@@ -1155,9 +1171,7 @@ pub(crate) fn script_conflicts(root: &Path, manifest: &InstallManifest) -> Resul
         platform::validate_local_path(&entry.path())?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if !allowed.contains(&name.to_ascii_lowercase()) {
-            conflicts.push(format!(
-                "{prefix}{name}（未管理自动脚本，请先移出或使用独立目标）"
-            ));
+            conflicts.push(format!("{prefix}{name}"));
         } else if entry
             .file_type()
             .map_err(|_| error("script_conflict", "脚本类型无法读取。"))?

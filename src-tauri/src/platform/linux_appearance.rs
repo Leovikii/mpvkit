@@ -1,6 +1,7 @@
+use super::Appearance;
 use gtk::{glib, prelude::*};
 use std::{cell::RefCell, time::Duration};
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 
 #[path = "blur.rs"]
 mod blur;
@@ -52,14 +53,14 @@ pub fn initialize(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
-pub fn apply(window: &tauri::WebviewWindow) -> bool {
-    let environment = super::desktop::environment();
+pub fn apply(window: &tauri::WebviewWindow) -> Appearance {
+    let (system_dark, high_contrast) = super::desktop::theme_state();
     let settings = super::default_root()
         .and_then(|root| crate::app_settings::read(&root))
         .unwrap_or_default();
-    let dark = !environment.high_contrast
+    let dark = !high_contrast
         && if settings.theme == "system" {
-            environment.dark
+            system_dark
         } else {
             settings.theme == "dark"
         };
@@ -75,7 +76,7 @@ pub fn apply(window: &tauri::WebviewWindow) -> bool {
         state
             .borrow_mut()
             .as_mut()
-            .is_some_and(|blur| blur.apply(!environment.high_contrast))
+            .is_some_and(|blur| blur.apply(!high_contrast))
     });
     let rgb = if dark { "32,32,32" } else { "243,243,243" };
     let background = format!("rgba({rgb},{})", if material { "0.82" } else { "1" });
@@ -99,8 +100,12 @@ pub fn apply(window: &tauri::WebviewWindow) -> bool {
     // WebviewWindow also clears GTK's background; only WebKit should be transparent.
     let webview: &tauri::Webview = window.as_ref();
     let _ = webview.set_background_color(Some(color));
-    let _ = window.emit("appearance-changed", material);
-    material
+    Appearance {
+        dark: system_dark,
+        high_contrast,
+        material,
+    }
+    .report(window)
 }
 
 fn replace_provider(context: &gtk::StyleContext, provider: &gtk::CssProvider) {

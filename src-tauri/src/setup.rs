@@ -70,12 +70,7 @@ pub fn status(root: &Path) -> Result<Report> {
         issues: vec![],
     };
     {
-        let player = mpv::inspect(&config::player_path(root)?)
-            .and_then(|info| {
-                mpv::ensure_managed_options(&info.executable)?;
-                Ok(info)
-            })
-            .ok();
+        let player = mpv::inspect_managed(&config::player_path(root)?, true).ok();
         report.components.push(ComponentHealth {
             id: "mpv".into(),
             ready: player.is_some(),
@@ -102,7 +97,7 @@ pub fn status(root: &Path) -> Result<Report> {
                 .iter()
                 .filter(|p| match id {
                     "uosc" => p.contains("uosc"),
-                    "thumbfast" => p.as_str() == crate::config::relative!("scripts/thumbfast.lua"),
+                    "thumbfast" => p.as_str() == "scripts/thumbfast.lua",
                     _ => p.ends_with("fonts/LXGWWenKaiScreen.ttf"),
                 })
                 .cloned()
@@ -121,10 +116,7 @@ pub fn status(root: &Path) -> Result<Report> {
             });
         }
         report.components_ready = report.components.iter().all(|c| c.ready);
-        report.configuration_installed = m
-            .files
-            .iter()
-            .any(|f| f.path == crate::config::relative!("mpv.conf"));
+        report.configuration_installed = m.files.iter().any(|f| f.path == "mpv.conf");
         if report.configuration_installed {
             report.preset_status = match m.preset_revision {
                 None => Some("unknown"),
@@ -135,8 +127,7 @@ pub fn status(root: &Path) -> Result<Report> {
         report.settings_ready = config::portable::ready(root)?;
         report.configuration_modified = config::modified(root)?;
         // Actual main-file mtime; never substitutes a cached save/inspection time.
-        report.config_modified_at =
-            config::portable::modified_at(&root.join(crate::config::relative!("mpv.conf")));
+        report.config_modified_at = config::portable::modified_at(&root.join("mpv.conf"));
     }
     Ok(report)
 }
@@ -210,7 +201,7 @@ mod tests {
             config::player_path(&root).unwrap().is_file()
         );
         assert!(!core.settings_ready);
-        assert!(!root.join(crate::config::relative!("mpv.conf")).exists());
+        assert!(!root.join("mpv.conf").exists());
         deploy::execute(config::prepare_portable(&root, Default::default(), false).unwrap())
             .unwrap();
         let configured = status(&root).unwrap();
@@ -234,7 +225,7 @@ mod tests {
                 "detection must not write a revision"
             );
         }
-        let path = root.join(crate::config::relative!("mpv.conf"));
+        let path = root.join("mpv.conf");
         let mut bytes = std::fs::read(&path).unwrap();
         bytes.extend(
             b"
@@ -338,8 +329,7 @@ pub fn prepare_uninstall(root: &Path) -> Result<ChangePlan> {
             plan.retained.push(file.path.clone());
         }
     }
-    plan.retained
-        .push(crate::config::relative!("watch_later/").into());
+    plan.retained.push("watch_later/".into());
     Ok(plan)
 }
 pub fn execute(plan: ChangePlan) -> Result<deploy::DeploymentStatus> {
@@ -416,7 +406,7 @@ mod transaction_tests {
                 .all(|f| f.retained && f.modified_at.is_some())
         );
         let plan = prepare_draft(&root, settings.clone(), false, &preview.fingerprint).unwrap();
-        std::fs::remove_file(root.join(crate::config::relative!("scripts/thumbfast.lua"))).unwrap();
+        std::fs::remove_file(root.join("scripts/thumbfast.lua")).unwrap();
         assert!(execute(plan).is_err());
         assert_eq!(
             prepare_draft(&root, settings.clone(), false, &preview.fingerprint)
@@ -425,11 +415,7 @@ mod transaction_tests {
                 .code,
             "components_required"
         );
-        std::fs::write(
-            root.join(crate::config::relative!("input.conf")),
-            "SPACE ignore\n",
-        )
-        .unwrap();
+        std::fs::write(root.join("input.conf"), "SPACE ignore\n").unwrap();
         assert_eq!(
             prepare_draft(&root, settings, false, &preview.fingerprint)
                 .err()

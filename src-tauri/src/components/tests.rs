@@ -166,11 +166,7 @@ fn complete_platform_components_are_selected_without_installers() {
     let bytes = archive(entries);
     let files = unpack(&zip_asset(&bytes), &bytes, &AtomicBool::new(false)).unwrap();
     assert_eq!(files.len(), 6);
-    assert!(
-        files
-            .iter()
-            .all(|p| p.path.starts_with(crate::config::relative!("")))
-    );
+    assert!(files.iter().all(|p| p.path.starts_with("")));
     assert!(
         !files
             .iter()
@@ -230,7 +226,7 @@ fn fixed_archives_extract_and_deploy() {
     );
     let helper = files
         .iter()
-        .find(|file| file.path == crate::config::relative!("scripts/uosc/bin/ziggy-windows.exe"))
+        .find(|file| file.path == "scripts/uosc/bin/ziggy-windows.exe")
         .unwrap();
     assert_eq!(
         deploy::hash_bytes(&helper.bytes),
@@ -239,14 +235,7 @@ fn fixed_archives_extract_and_deploy() {
     for font in source["uoscFonts"].as_array().unwrap() {
         let file = files
             .iter()
-            .find(|file| {
-                file.path
-                    == format!(
-                        "{}{}",
-                        crate::config::relative!("fonts/"),
-                        font["file"].as_str().unwrap()
-                    )
-            })
+            .find(|file| file.path == format!("{}{}", "fonts/", font["file"].as_str().unwrap()))
             .unwrap();
         assert_eq!(
             deploy::hash_bytes(&file.bytes),

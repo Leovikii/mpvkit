@@ -1,5 +1,4 @@
-use super::desktop;
-use tauri::Emitter;
+use super::{Appearance, desktop};
 use windows_sys::Win32::{
     Foundation::HWND,
     Graphics::{
@@ -107,7 +106,7 @@ fn native(hwnd: HWND, dark: bool, allowed: bool, high_contrast: bool) -> bool {
     material
 }
 
-pub fn apply(window: &tauri::WebviewWindow) -> bool {
+pub fn apply(window: &tauri::WebviewWindow) -> Appearance {
     let environment = desktop::environment();
     // Invalid preference files must remain visible/recoverable, not prevent the window opening.
     let settings = super::default_root()
@@ -150,8 +149,12 @@ pub fn apply(window: &tauri::WebviewWindow) -> bool {
     };
     let _ = window.set_background_color(Some(color));
     // True means DWM accepted and reports MAINWINDOW; OS may visually flatten it while inactive.
-    let _ = window.emit("appearance-changed", material);
-    material
+    Appearance {
+        dark: environment.dark,
+        high_contrast: environment.high_contrast,
+        material,
+    }
+    .report(window)
 }
 
 #[cfg(test)]

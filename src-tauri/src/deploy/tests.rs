@@ -27,7 +27,7 @@ fn payload(path: &str, content: &str) -> Payload {
 fn plan(root: &Path, content: &str) -> DeploymentPlan {
     prepare_install(
         root,
-        vec![payload(crate::config::relative!("mpv.conf"), content)],
+        vec![payload("mpv.conf", content)],
         false,
         BTreeMap::new(),
     )
@@ -47,21 +47,14 @@ fn install_is_read_only_until_confirmed_idempotent_and_uninstall_preserves_unkno
     let first = plan(&root, "volume=40");
     assert!(!root.exists());
     execute(first).unwrap();
-    write_new(
-        &root.join(crate::config::relative!("user.conf")),
-        b"keep user",
-    )
-    .unwrap();
+    write_new(&root.join("user.conf"), b"keep user").unwrap();
     let repeat = plan(&root, "volume=40");
     assert!(repeat.preview.no_changes);
     execute(repeat).unwrap();
     assert_clean(&root);
     execute(prepare_uninstall(&root).unwrap()).unwrap();
-    assert!(!root.join(crate::config::relative!("mpv.conf")).exists());
-    assert_eq!(
-        read(&root, crate::config::relative!("user.conf")),
-        "keep user"
-    );
+    assert!(!root.join("mpv.conf").exists());
+    assert_eq!(read(&root, "user.conf"), "keep user");
     assert!(status(&root).unwrap().manifest.is_none());
 }
 
@@ -69,27 +62,20 @@ fn install_is_read_only_until_confirmed_idempotent_and_uninstall_preserves_unkno
 fn unknown_file_requires_explicit_replace_without_history() {
     let sandbox = Sandbox::new();
     let root = sandbox.root();
-    write_new(
-        &root.join(crate::config::relative!("mpv.conf")),
-        b"original",
-    )
-    .unwrap();
+    write_new(&root.join("mpv.conf"), b"original").unwrap();
     let blocked = plan(&root, "managed");
-    assert_eq!(
-        blocked.preview.conflicts,
-        [crate::config::relative!("mpv.conf")]
-    );
+    assert_eq!(blocked.preview.conflicts, ["mpv.conf"]);
     assert_eq!(execute(blocked).unwrap_err().code, "file_conflict");
     let replacement = prepare_install(
         &root,
-        vec![payload(crate::config::relative!("mpv.conf"), "managed")],
+        vec![payload("mpv.conf", "managed")],
         true,
         BTreeMap::new(),
     )
     .unwrap();
     execute(replacement).unwrap();
     execute(prepare_uninstall(&root).unwrap()).unwrap();
-    assert!(!root.join(crate::config::relative!("mpv.conf")).exists());
+    assert!(!root.join("mpv.conf").exists());
     assert_clean(&root);
 }
 
@@ -98,11 +84,7 @@ fn stale_file_manifest_and_expired_plans_are_rejected() {
     let sandbox = Sandbox::new();
     let root = sandbox.root();
     let first = plan(&root, "managed");
-    write_new(
-        &root.join(crate::config::relative!("mpv.conf")),
-        b"user appeared",
-    )
-    .unwrap();
+    write_new(&root.join("mpv.conf"), b"user appeared").unwrap();
     assert_eq!(execute(first).unwrap_err().code, "stale_preview");
     let other = sandbox.0.join("other");
     install(&other, "one");
@@ -112,10 +94,33 @@ fn stale_file_manifest_and_expired_plans_are_rejected() {
     let mut expired = plan(&other, "four");
     expired.created = Instant::now() - Duration::from_secs(301);
     assert_eq!(execute(expired).unwrap_err().code, "stale_preview");
-    assert_eq!(read(&other, crate::config::relative!("mpv.conf")), "three");
+    assert_eq!(read(&other, "mpv.conf"), "three");
     let unchanged = plan(&other, "three");
     fs::write(other.join("mpv.conf"), "changed after unchanged preview").unwrap();
     assert_eq!(execute(unchanged).unwrap_err().code, "stale_preview");
+}
+
+#[test]
+fn input_snapshot_rejects_an_edit_during_preparation() {
+    let sandbox = Sandbox::new();
+    let root = sandbox.root();
+    install(&root, "original");
+    let path = root.join("mpv.conf");
+    let input_hash = file_hash(&path).unwrap();
+    fs::write(&path, "user edit").unwrap();
+
+    // This plan already guards the unchanged file using the newer hash.
+    let mut prepared = prepare_update(
+        &root,
+        vec![payload("input.conf", "new keys")],
+        false,
+        BTreeMap::new(),
+    )
+    .unwrap();
+    prepared.guard(path, input_hash);
+    assert_eq!(execute(prepared).unwrap_err().code, "stale_preview");
+    assert_eq!(read(&root, "mpv.conf"), "user edit");
+    assert!(!root.join("input.conf").exists());
 }
 
 #[test]
@@ -189,19 +194,12 @@ fn modified_managed_files_block_update_but_survive_uninstall() {
     let root = sandbox.root();
     install(&root, "one");
     install(&root, "two");
-    fs::write(
-        root.join(crate::config::relative!("mpv.conf")),
-        "user modification",
-    )
-    .unwrap();
+    fs::write(root.join("mpv.conf"), "user modification").unwrap();
     assert!(!plan(&root, "three").preview.conflicts.is_empty());
     execute(prepare_uninstall(&root).unwrap()).unwrap();
     assert!(status(&root).unwrap().manifest.is_none());
     assert_clean(&root);
-    assert_eq!(
-        read(&root, crate::config::relative!("mpv.conf")),
-        "user modification"
-    );
+    assert_eq!(read(&root, "mpv.conf"), "user modification");
 }
 
 #[test]
@@ -224,7 +222,7 @@ fn corrupt_current_recovery_never_overwrites_files() {
         prepare_recovery(&root).err().unwrap().code,
         "backup_changed"
     );
-    assert_eq!(read(&root, crate::config::relative!("mpv.conf")), "two");
+    assert_eq!(read(&root, "mpv.conf"), "two");
 }
 
 #[cfg(target_os = "windows")]
@@ -282,7 +280,7 @@ fn interruption_before_completion_marker_restores_current_operation() {
         "recovery_required"
     );
     recover(prepare_recovery(&root).unwrap()).unwrap();
-    assert_eq!(read(&root, crate::config::relative!("mpv.conf")), "two");
+    assert_eq!(read(&root, "mpv.conf"), "two");
     assert_clean(&root);
     assert_clean(&root);
 }
@@ -299,26 +297,16 @@ fn recovery_stops_for_user_changes_and_stale_preview_then_can_resume() {
         apply_change(&root, &update.journal, 0).unwrap();
     }
     let recovery = prepare_recovery(&root).unwrap();
-    fs::write(
-        root.join(crate::config::relative!("mpv.conf")),
-        "user change",
-    )
-    .unwrap();
+    fs::write(root.join("mpv.conf"), "user change").unwrap();
     assert_eq!(recover(recovery).unwrap_err().code, "stale_preview");
     let blocked = prepare_recovery(&root).unwrap();
-    assert_eq!(
-        blocked.preview.conflicts,
-        [crate::config::relative!("mpv.conf")]
-    );
+    assert_eq!(blocked.preview.conflicts, ["mpv.conf"]);
     assert_eq!(recover(blocked).unwrap_err().code, "recovery_conflict");
-    assert_eq!(
-        read(&root, crate::config::relative!("mpv.conf")),
-        "user change"
-    );
+    assert_eq!(read(&root, "mpv.conf"), "user change");
     assert!(status(&root).unwrap().recovery_required);
-    fs::write(root.join(crate::config::relative!("mpv.conf")), "two").unwrap();
+    fs::write(root.join("mpv.conf"), "two").unwrap();
     recover(prepare_recovery(&root).unwrap()).unwrap();
-    assert_eq!(read(&root, crate::config::relative!("mpv.conf")), "one");
+    assert_eq!(read(&root, "mpv.conf"), "one");
 }
 
 #[test]
@@ -440,7 +428,8 @@ fn junction_target_cannot_redirect_deployment() {
     command.args(["-NoProfile","-NonInteractive","-Command",
         "New-Item -ItemType Junction -Path $env:MPVKIT_TEST_LINK -Target $env:MPVKIT_TEST_OUTSIDE -ErrorAction Stop | Out-Null"])
         .env("MPVKIT_TEST_LINK",&link).env("MPVKIT_TEST_OUTSIDE",&outside);
-    crate::mpv::capture_command(command, Duration::from_secs(10)).unwrap();
+    // Cold PowerShell startup on Windows CI can take longer than a player probe.
+    crate::mpv::capture_command(command, Duration::from_secs(45)).unwrap();
     assert_eq!(
         prepare_install(
             &root,
@@ -453,7 +442,7 @@ fn junction_target_cannot_redirect_deployment() {
         .code,
         "local_path_required"
     );
-    assert!(!outside.join("mpv.conf").exists());
+    assert!(!outside.join("witness.lua").exists());
     // Remove only the junction itself; never recurse into its target.
     fs::remove_dir(link).unwrap();
 }
@@ -462,35 +451,18 @@ fn junction_target_cannot_redirect_deployment() {
 fn configuration_replacement_checks_scripts_and_repairs_missing_files() {
     let sandbox = Sandbox::new();
     let root = sandbox.root();
-    write_new(
-        &root.join(crate::config::relative!("mpv.conf")),
-        b"original",
-    )
-    .unwrap();
-    write_new(
-        &root.join(crate::config::relative!("notes.txt")),
-        b"keep user",
-    )
-    .unwrap();
+    write_new(&root.join("mpv.conf"), b"original").unwrap();
+    write_new(&root.join("notes.txt"), b"keep user").unwrap();
     let versions = BTreeMap::from([("uosc".into(), "test".into())]);
     let files = || {
         vec![
-            payload(crate::config::relative!("mpv.conf"), "managed"),
-            payload(crate::config::relative!("scripts/mpvkit.lua"), "script"),
+            payload("mpv.conf", "managed"),
+            payload("scripts/mpvkit.lua", "script"),
         ]
     };
     let blocked = prepare_install(&root, files(), false, versions.clone()).unwrap();
-    assert!(
-        blocked
-            .preview
-            .conflicts
-            .contains(&crate::config::relative!("mpv.conf").into())
-    );
-    write_new(
-        &root.join(crate::config::relative!("scripts/old-osc.lua")),
-        b"keep old",
-    )
-    .unwrap();
+    assert!(blocked.preview.conflicts.contains(&"mpv.conf".into()));
+    write_new(&root.join("scripts/old-osc.lua"), b"keep old").unwrap();
     let blocked = prepare_install(&root, files(), true, versions.clone()).unwrap();
     assert!(
         blocked
@@ -499,33 +471,23 @@ fn configuration_replacement_checks_scripts_and_repairs_missing_files() {
             .iter()
             .any(|s| s.contains("old-osc"))
     );
-    fs::remove_file(root.join(crate::config::relative!("scripts/old-osc.lua"))).unwrap();
+    fs::remove_file(root.join("scripts/old-osc.lua")).unwrap();
     let stale = prepare_install(&root, files(), true, versions.clone()).unwrap();
-    write_new(
-        &root.join(crate::config::relative!("scripts/late.lua")),
-        b"late",
-    )
-    .unwrap();
+    write_new(&root.join("scripts/late.lua"), b"late").unwrap();
     assert_eq!(execute(stale).unwrap_err().code, "script_conflict");
-    fs::remove_file(root.join(crate::config::relative!("scripts/late.lua"))).unwrap();
+    fs::remove_file(root.join("scripts/late.lua")).unwrap();
     execute(prepare_install(&root, files(), true, versions.clone()).unwrap()).unwrap();
     assert_eq!(
         status(&root).unwrap().manifest.unwrap().config_directory,
         default_config_directory()
     );
-    fs::remove_file(root.join(crate::config::relative!("scripts/mpvkit.lua"))).unwrap();
+    fs::remove_file(root.join("scripts/mpvkit.lua")).unwrap();
     execute(prepare_install(&root, files(), false, versions).unwrap()).unwrap();
-    assert_eq!(
-        read(&root, crate::config::relative!("scripts/mpvkit.lua")),
-        "script"
-    );
+    assert_eq!(read(&root, "scripts/mpvkit.lua"), "script");
     execute(prepare_uninstall(&root).unwrap()).unwrap();
-    assert!(!root.join(crate::config::relative!("mpv.conf")).exists());
+    assert!(!root.join("mpv.conf").exists());
     assert_clean(&root);
-    assert_eq!(
-        read(&root, crate::config::relative!("notes.txt")),
-        "keep user"
-    );
+    assert_eq!(read(&root, "notes.txt"), "keep user");
 }
 
 // Thread-local and test-only: write a real prefix, then emulate the OS write error.
@@ -669,11 +631,7 @@ fn partial_staging_backup_and_commit_writes_preserve_success_and_allow_recovery(
             let error = execute(update).unwrap_err();
             failure.assert_consumed();
             drop(failure);
-            assert_eq!(
-                read(&root, crate::config::relative!("mpv.conf")),
-                "last success",
-                "{phase}"
-            );
+            assert_eq!(read(&root, "mpv.conf"), "last success", "{phase}");
             assert_eq!(read(&root, ".mpvkit/install.json"), old_manifest, "{phase}");
 
             if phase == "commit-and-rollback" {
@@ -756,7 +714,7 @@ fn completed_cleanup_retries_and_preserves_unknown_or_modified_scratch() {
     fs::write(&staged, b"changed").unwrap();
     assert_eq!(status(&root).unwrap_err().code, "cleanup_changed");
     assert_eq!(fs::read(&staged).unwrap(), b"changed");
-    assert_eq!(read(&root, crate::config::relative!("mpv.conf")), "two");
+    assert_eq!(read(&root, "mpv.conf"), "two");
     fs::write(&staged, b"two").unwrap();
     let unknown = staged.with_file_name("user.txt");
     fs::write(&unknown, b"keep").unwrap();
@@ -791,9 +749,9 @@ fn failed_first_install_prunes_only_empty_generated_ancestors() {
 fn component_update_preserves_omitted_files_versions_and_original_ownership() {
     let sandbox = Sandbox::new();
     let root = sandbox.root();
-    let config = crate::config::relative!("mpv.conf");
-    let uosc = crate::config::relative!("scripts/uosc/main.lua");
-    let thumbfast = crate::config::relative!("scripts/thumbfast.lua");
+    let config = "mpv.conf";
+    let uosc = "scripts/uosc/main.lua";
+    let thumbfast = "scripts/thumbfast.lua";
     execute(
         prepare_install(
             &root,
@@ -843,16 +801,12 @@ fn component_update_rejects_changes_to_omitted_or_selected_files_after_preview()
         BTreeMap::new(),
     )
     .unwrap();
-    fs::write(
-        root.join(crate::config::relative!("mpv.conf")),
-        "changed after preview",
-    )
-    .unwrap();
+    fs::write(root.join("mpv.conf"), "changed after preview").unwrap();
     assert_eq!(execute(update).unwrap_err().code, "stale_preview");
     assert!(!root.join("new.conf").exists());
     let selected = prepare_update(
         &root,
-        vec![payload(crate::config::relative!("mpv.conf"), "replacement")],
+        vec![payload("mpv.conf", "replacement")],
         false,
         BTreeMap::new(),
     )

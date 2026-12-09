@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { messages, resolveLocale, translator } from "../src/i18n.ts";
+import { errorKey, messages, resolveLocale, translator } from "../src/i18n.ts";
 test("locale follows the ordered system list; manual preference is independent",()=>{
   for(const language of ["zh-CN","zh-SG","zh-Hans","zh-Hans-CN","zh"]) assert.equal(resolveLocale("system",[language]),"zh-Hans");
   for(const language of ["zh-TW","zh-Hant","fr-FR","en-GB"]) assert.equal(resolveLocale("system",[language]),"en");
@@ -14,4 +14,6 @@ test("all translations have identical named parameters and non-empty text",()=>{
     assert.deepEqual([...pair[0].matchAll(/\{\w+\}/g)].map(x=>x[0]).sort(),[...pair[1].matchAll(/\{\w+\}/g)].map(x=>x[0]).sort(),key);
   }
   assert.equal(translator("en")("fileChanges",{count:2}),"File changes (2)");
+  assert.equal(translator("en")("powerSaving"),"Power saving");
+  assert.equal(errorKey({code:"package_interrupted"}),"packageInterrupted");
 });

@@ -29,6 +29,30 @@ pub mod desktop;
 #[path = "linux_desktop.rs"]
 pub mod desktop;
 
+#[derive(Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Appearance {
+    dark: bool,
+    high_contrast: bool,
+    material: bool,
+}
+
+impl Appearance {
+    fn report(self, window: &tauri::WebviewWindow) -> Self {
+        use std::sync::Mutex;
+        use tauri::Emitter;
+
+        static LAST: Mutex<Option<Appearance>> = Mutex::new(None);
+        let changed = LAST
+            .lock()
+            .is_ok_and(|mut last| last.replace(self) != Some(self));
+        if changed {
+            let _ = window.emit("appearance-changed", self);
+        }
+        self
+    }
+}
+
 #[cfg(target_os = "windows")]
 pub const UOSC_HELPER: &str = "scripts/uosc/bin/ziggy-windows.exe";
 #[cfg(target_os = "linux")]

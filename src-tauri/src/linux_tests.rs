@@ -12,6 +12,12 @@ use std::{
 mod playback;
 mod uosc;
 
+fn software_vulkan() -> Option<&'static str> {
+    std::env::var_os("MPVKIT_TEST_SOFTWARE_VULKAN")
+        .filter(|value| value == "1")
+        .map(|_| "--gpu-sw=yes")
+}
+
 #[test]
 fn linux_configuration_has_no_windows_runtime_paths() {
     let root = std::env::temp_dir().join(format!("mpvkit-linux-config-{}", deploy::operation_id()));
@@ -19,7 +25,7 @@ fn linux_configuration_has_no_windows_runtime_paths() {
     let content = |path: &str| {
         String::from_utf8(files.iter().find(|p| p.path == path).unwrap().bytes.clone()).unwrap()
     };
-    let conf = content(crate::config::relative!("mpv.conf"));
+    let conf = content("mpv.conf");
     for line in [
         "gpu-api=vulkan\n",
         "gpu-context=waylandvk\n",
@@ -28,6 +34,7 @@ fn linux_configuration_has_no_windows_runtime_paths() {
         "osd-fonts-dir=~~/fonts\n",
         "autofit=75%x75%\n",
         "auto-window-resize=no\n",
+        "idle=once\n",
         "autocreate-playlist=filter\n",
         "directory-filter-types=video,audio\n",
         "directory-mode=ignore\n",
@@ -46,11 +53,8 @@ fn linux_configuration_has_no_windows_runtime_paths() {
             config::Language::English.render(include_str!("../../resources/uosc.conf"))
         )
     );
-    assert!(
-        content(crate::config::relative!("script-opts/thumbfast.conf"))
-            .contains("mpv_path=/usr/bin/mpv\n")
-    );
-    assert!(content(crate::config::relative!("scripts/mpvkit.lua")).contains("local helper = "));
+    assert!(content("script-opts/thumbfast.conf").contains("mpv_path=/usr/bin/mpv\n"));
+    assert!(content("scripts/mpvkit.lua").contains("local helper = "));
     assert!(!files.iter().any(|p| p.path.ends_with(".exe")
         || p.path.ends_with(".dll")
         || p.path.ends_with("fonts.conf")));
@@ -75,6 +79,16 @@ fn request(socket: &Path, command: serde_json::Value) -> serde_json::Value {
         }
     }
     panic!("IPC response missing")
+}
+
+fn time_pos(socket: &Path) -> Option<f64> {
+    // MPV can answer IPC before a newly loaded file has a time position.
+    request(
+        socket,
+        serde_json::json!(["expand-text", "${=time-pos:unavailable}"]),
+    )
+    .as_str()
+    .and_then(|value| value.parse().ok())
 }
 struct PlaybackGuard(PathBuf);
 impl Drop for PlaybackGuard {
@@ -160,7 +174,7 @@ fn arch_wayland_install_playback_and_uninstall() {
     setup::execute(plan).unwrap();
     let entry = root.join(".mpvkit/test-applications/io.github.mpvkit.player.desktop");
     assert!(!entry.exists());
-    let config_file = root.join(crate::config::relative!("mpv.conf"));
+    let config_file = root.join("mpv.conf");
     let socket = root.join("mpv.sock");
     let text = fs::read_to_string(&config_file).unwrap();
     fs::write(
@@ -171,6 +185,7 @@ fn arch_wayland_install_playback_and_uninstall() {
     // Match the system desktop entry: no config-dir, wrapper or MPV_HOME override.
     let test_root = platform::default_root().unwrap();
     let mut player = platform::command(Path::new("/usr/bin/mpv"))
+        .args(software_vulkan())
         .env_remove("MPV_HOME")
         .env("HOME", test_root.join("home"))
         .env("XDG_CONFIG_HOME", test_root.join("config"))
@@ -246,17 +261,14 @@ fn arch_wayland_install_playback_and_uninstall() {
     )
     .unwrap();
     request(&socket, serde_json::json!(["seek", 4, "absolute+exact"]));
-    wait(|| {
-        request(&socket, serde_json::json!(["get_property", "time-pos"]))
-            .as_f64()
-            .is_some_and(|t| t >= 4.0)
-    });
+    wait(|| time_pos(&socket).is_some_and(|t| t >= 4.0));
     request(&socket, serde_json::json!(["quit"]));
     wait(|| UnixStream::connect(&socket).is_err());
     assert!(player.wait().unwrap().success());
-    let watch = root.join(crate::config::relative!("watch_later"));
+    let watch = root.join("watch_later");
     assert!(fs::read_dir(&watch).unwrap().next().is_some());
     let mut reopened = platform::command(Path::new("/usr/bin/mpv"))
+        .args(software_vulkan())
         .env("XDG_CONFIG_HOME", test_root.join("config"))
         .env("HOME", test_root.join("home"))
         .env("XDG_CACHE_HOME", test_root.join("cache"))
@@ -269,19 +281,8 @@ fn arch_wayland_install_playback_and_uninstall() {
         .spawn()
         .unwrap();
     wait(|| UnixStream::connect(&socket).is_ok());
-    // MPV accepts IPC before the reopened file has a time position.
-    wait(|| {
-        request(
-            &socket,
-            serde_json::json!(["expand-text", "${=time-pos:unavailable}"]),
-        ) != "unavailable"
-    });
-    assert!(
-        request(&socket, serde_json::json!(["get_property", "time-pos"]))
-            .as_f64()
-            .unwrap()
-            >= 4.0
-    );
+    wait(|| time_pos(&socket).is_some());
+    assert!(time_pos(&socket).unwrap() >= 4.0);
     assert_eq!(
         request(&socket, serde_json::json!(["get_property", "volume"])).as_f64(),
         Some(100.0)
@@ -364,7 +365,7 @@ fn verify_render_modes(root: &Path, media: &Path, extended: bool) {
                 setup::prepare_draft(root, settings, false, &preview.fingerprint).unwrap(),
             )
             .unwrap();
-            let args = vec![
+            let mut args = vec![
                 "--config=yes".into(),
                 format!("--config-dir={}", root.display()).into(),
                 "--load-scripts=no".into(),
@@ -379,8 +380,9 @@ fn verify_render_modes(root: &Path, media: &Path, extended: bool) {
                 .into(),
                 "--frames=2".into(),
                 "--audio=no".into(),
-                media.as_os_str().to_owned(),
             ];
+            args.extend(software_vulkan().map(std::ffi::OsString::from));
+            args.push(media.as_os_str().to_owned());
             crate::mpv::capture(Path::new("/usr/bin/mpv"), &args, Duration::from_secs(8)).unwrap();
         }
     }

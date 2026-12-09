@@ -54,17 +54,16 @@ pub fn player_path(root: &Path) -> Result<PathBuf> {
     }
 }
 pub fn editable(path: &str) -> bool {
-    path.strip_prefix(crate::config::relative!(""))
-        .is_some_and(|name| {
-            ["mpv.conf", "input.conf", "fonts.conf"].contains(&name)
-                || name.starts_with("script-opts/") && name.ends_with(".conf")
-        })
+    path.strip_prefix("").is_some_and(|name| {
+        ["mpv.conf", "input.conf", "fonts.conf"].contains(&name)
+            || name.starts_with("script-opts/") && name.ends_with(".conf")
+    })
 }
 const PREVIEW_FILES: [&str; 4] = [
-    crate::config::relative!("mpv.conf"),
-    crate::config::relative!("input.conf"),
-    crate::config::relative!("script-opts/thumbfast.conf"),
-    crate::config::relative!("script-opts/uosc.conf"),
+    "mpv.conf",
+    "input.conf",
+    "script-opts/thumbfast.conf",
+    "script-opts/uosc.conf",
 ];
 
 #[derive(Serialize)]
@@ -261,13 +260,7 @@ fn generate_inner(
         state.language = language.unwrap_or(state.language);
     }
     let mut files = base_files(player, settings, state.language)?;
-    let raw = text(
-        &files
-            .iter()
-            .find(|p| p.path == crate::config::relative!("mpv.conf"))
-            .unwrap()
-            .bytes,
-    )?;
+    let raw = text(&files.iter().find(|p| p.path == "mpv.conf").unwrap().bytes)?;
     let next_block = block(&raw, settings);
     let existing = deploy::status(root)?.manifest;
     for file in files.iter().filter(|file| file.path.ends_with(".lua")) {
@@ -282,41 +275,27 @@ fn generate_inner(
             ));
         }
     }
-    let conf = if let Some(manifest) = existing.as_ref().filter(|m| {
-        !reset
-            && m.files
-                .iter()
-                .any(|f| f.path == crate::config::relative!("mpv.conf"))
-            && root.join(crate::config::relative!("mpv.conf")).exists()
+    let conf = if existing.as_ref().is_some_and(|m| {
+        !reset && m.files.iter().any(|f| f.path == "mpv.conf") && root.join("mpv.conf").exists()
     }) {
-        let old = text(&deploy::read_bytes(
-            &root.join(crate::config::relative!("mpv.conf")),
-        )?)?;
+        let old = text(&deploy::read_bytes(&root.join("mpv.conf"))?)?;
         let (start, end) = bounds(&old)?;
-        let previous = read_state(root)?;
-        let old_files = base_files(player, &previous.settings, previous.language)?;
+        let old_files = base_files(player, &state.settings, state.language)?;
         let expected = block(
             &text(
                 &old_files
                     .iter()
-                    .find(|p| p.path == crate::config::relative!("mpv.conf"))
+                    .find(|p| p.path == "mpv.conf")
                     .unwrap()
                     .bytes,
             )?,
-            &previous.settings,
+            &state.settings,
         );
         if old[start..end] != expected && !replace {
             return Err(error(
                 "config_manual_conflict",
-                "播放设置已手动修改；请勾选高级选项中的替换手动设置，再查看差异。",
+                "播放设置已手动修改；请在管理器中保存或重新应用配置以覆盖管理区。",
             ));
-        }
-        if !manifest
-            .files
-            .iter()
-            .any(|f| f.path == crate::config::relative!("mpv.conf"))
-        {
-            return Err(error("config_owner", "主配置没有归属记录。"));
         }
         format!("{}{}{}", &old[..start], next_block, &old[end..])
     } else {
@@ -337,13 +316,13 @@ fn generate_inner(
     };
     let mut other_manual = false;
     for p in &mut files {
-        if p.path == crate::config::relative!("mpv.conf") {
+        if p.path == "mpv.conf" {
             p.bytes = conf.as_bytes().to_vec();
         }
         if !reset
             && existing.is_some()
             && editable(&p.path)
-            && p.path != crate::config::relative!("mpv.conf")
+            && p.path != "mpv.conf"
             && deploy::file_hash(&root.join(&p.path))?.is_some()
         {
             let retained = deploy::read_bytes(&root.join(&p.path))?;
@@ -385,10 +364,10 @@ pub fn ready(root: &Path) -> Result<bool> {
         return Ok(false);
     };
     for name in [
-        crate::config::relative!("mpv.conf"),
-        crate::config::relative!("input.conf"),
-        crate::config::relative!("script-opts/thumbfast.conf"),
-        crate::config::relative!("script-opts/uosc.conf"),
+        "mpv.conf",
+        "input.conf",
+        "script-opts/thumbfast.conf",
+        "script-opts/uosc.conf",
         "scripts/mpvkit.lua",
         #[cfg(target_os = "linux")]
         "scripts/mpvkit-window.lua",
@@ -427,29 +406,6 @@ pub fn modified(root: &Path) -> Result<bool> {
     }
     Ok(false)
 }
-pub(crate) fn retain_files(
-    root: &Path,
-    m: &deploy::InstallManifest,
-    files: &mut Vec<Payload>,
-) -> Result<()> {
-    for f in &m.files {
-        if files.iter().any(|p| p.path == f.path) {
-            continue;
-        }
-        if editable(&f.path) && deploy::file_hash(&root.join(&f.path))?.is_none() {
-            continue;
-        }
-        let bytes = deploy::read_bytes(&root.join(&f.path))?;
-        if !editable(&f.path) && deploy::hash_bytes(&bytes) != f.sha256 {
-            return Err(error("file_conflict", "受管理程序或脚本已修改，请先检查。"));
-        }
-        files.push(Payload {
-            path: f.path.clone(),
-            bytes,
-        });
-    }
-    Ok(())
-}
 pub fn prepare_portable(
     root: &Path,
     settings: Settings,
@@ -469,22 +425,22 @@ fn prepare_portable_mode(
 ) -> Result<deploy::DeploymentPlan> {
     crate::setup::require_components(root)?;
     settings.validate()?;
+    let player = player_path(root)?;
+    // Keep the input snapshot even if preparation later observes different bytes.
+    let guards = PREVIEW_FILES
+        .into_iter()
+        .chain([".mpvkit/settings.json", ".mpvkit/install.json"])
+        .map(|name| root.join(name))
+        .chain(std::iter::once(player.clone()))
+        .map(|path| {
+            let hash = deploy::file_hash(&path)?;
+            Ok((path, hash))
+        })
+        .collect::<Result<Vec<_>>>()?;
     let m = deploy::status(root)?
         .manifest
         .ok_or_else(|| error("not_installed", "请先安装播放器。"))?;
-    let mut watched = vec![
-        root.join(crate::config::relative!("mpv.conf")),
-        root.join(".mpvkit/settings.json"),
-    ];
-    // Protect retained components and configuration too, including unchanged files.
-    watched.extend(m.files.iter().map(|f| root.join(&f.path)));
-    // Observe, but never own or roll back, files maintained by the package manager.
-    watched.push(player_path(root)?);
-    let hashes = watched
-        .iter()
-        .map(|p| deploy::file_hash(p))
-        .collect::<Result<Vec<_>>>()?;
-    let mut files = generate_inner(root, &player_path(root)?, &settings, replace, reset, None)?;
+    let files = generate_inner(root, &player, &settings, replace, reset, None)?;
     for p in &files {
         if !replace
             && !m.files.iter().any(|f| f.path == p.path)
@@ -496,9 +452,8 @@ fn prepare_portable_mode(
             ));
         }
     }
-    retain_files(root, &m, &mut files)?;
-    let mut plan = deploy::prepare_install(root, files, true, m.components)?;
-    for (path, hash) in watched.into_iter().zip(hashes) {
+    let mut plan = deploy::prepare_update(root, files, true, m.components)?;
+    for (path, hash) in guards {
         plan.guard(path, hash);
     }
     Ok(plan)
@@ -689,12 +644,8 @@ mod tests {
         install(&root);
         assert!(player_path(&root).unwrap().exists());
         assert!(!root.join("state").exists());
-        assert!(
-            !root
-                .join(crate::config::relative!("mpvkit-profiles.json"))
-                .exists()
-        );
-        let path = root.join(crate::config::relative!("mpv.conf"));
+        assert!(!root.join("mpvkit-profiles.json").exists());
+        let path = root.join("mpv.conf");
         let before = std::fs::read_to_string(&path).unwrap();
         assert!(before.contains("[mpvkit-balanced]"));
         let manual = before
@@ -710,11 +661,7 @@ mod tests {
             .replace(&format!("slang={DEFAULT_LANGUAGES}\n"), "")
             + "\n# custom\nvolume=23\n";
         std::fs::write(&path, &manual).unwrap();
-        std::fs::write(
-            root.join(crate::config::relative!("input.conf")),
-            "SPACE cycle pause\n",
-        )
-        .unwrap();
+        std::fs::write(root.join("input.conf"), "SPACE cycle pause\n").unwrap();
         let mut settings = read(&root).unwrap();
         settings.profile = Profile::HighQuality;
         let plan = prepare_portable(&root, settings.clone(), false).unwrap();
@@ -731,7 +678,7 @@ mod tests {
         assert!(after.contains("alang=ja"));
         assert!(!after.contains("slang="));
         assert_eq!(
-            std::fs::read_to_string(root.join(crate::config::relative!("input.conf"))).unwrap(),
+            std::fs::read_to_string(root.join("input.conf")).unwrap(),
             "SPACE cycle pause\n"
         );
         std::fs::write(&path, after.replace("target-trc=auto", "target-trc=pq")).unwrap();
@@ -753,7 +700,7 @@ mod tests {
                 .preview
                 .configuration_diffs
                 .iter()
-                .find(|d| d.path == crate::config::relative!("mpv.conf"))
+                .find(|d| d.path == "mpv.conf")
                 .unwrap()
                 .before,
             "changed after preview"
@@ -827,7 +774,7 @@ mod tests {
     fn uosc_configuration_is_previewed_guarded_and_preserved() {
         let root = std::env::temp_dir().join(format!("mpvkit-uosc-{}", deploy::operation_id()));
         install(&root);
-        let name = crate::config::relative!("script-opts/uosc.conf");
+        let name = "script-opts/uosc.conf";
         let path = root.join(name);
         let settings = Settings::default();
         let original = preview(&root, &settings, false).unwrap();
@@ -862,7 +809,7 @@ mod tests {
         assert_eq!(read(&root).unwrap().profile, Profile::HighQuality);
         assert!(!root.join(".mpvkit/playback.json").exists());
         assert!(
-            std::fs::read_to_string(root.join(crate::config::relative!("mpv.conf")))
+            std::fs::read_to_string(root.join("mpv.conf"))
                 .unwrap()
                 .contains("profile=mpvkit-high-quality")
         );

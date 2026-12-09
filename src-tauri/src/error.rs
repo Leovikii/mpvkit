@@ -6,7 +6,6 @@ pub struct AppError {
     pub code: &'static str,
     pub message: String,
     pub phase: &'static str,
-    pub retryable: bool,
 }
 
 impl AppError {
@@ -15,7 +14,6 @@ impl AppError {
             code,
             message: message.into(),
             phase,
-            retryable: true,
         }
     }
 }

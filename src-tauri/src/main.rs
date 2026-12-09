@@ -8,9 +8,9 @@ compile_error!("MpvKit supports Windows x64 and Arch Linux x64 / Wayland.");
 
 mod app_settings;
 mod commands;
-pub mod components;
+mod components;
 mod config;
-pub mod deploy;
+mod deploy;
 mod error;
 #[cfg(all(test, target_os = "linux"))]
 mod linux_tests;
@@ -31,10 +31,10 @@ fn main() {
     if args.get(1).is_some_and(|a| a == "--core-command") {
         std::process::exit(native_core::helper(&args));
     }
-    logging::initialize();
     if args.get(1).is_some_and(|a| a == "--save-playback") {
         std::process::exit(preferences::helper(&args));
     }
+    logging::initialize();
     #[cfg(target_os = "linux")]
     {
         platform::desktop::initialize_identity().expect("MpvKit 无法连接桌面会话总线");
@@ -97,7 +97,6 @@ fn main() {
             commands::component_sources,
             commands::cancel_component_download,
             commands::preview_install,
-            commands::deployment_status,
             commands::preview_maintenance,
             commands::apply_deployment,
             commands::discard_deployment

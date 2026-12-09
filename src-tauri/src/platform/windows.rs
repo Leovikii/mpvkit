@@ -77,7 +77,7 @@ pub fn validate_local_path(path: &Path) -> Result<()> {
     let invalid = || {
         AppError::new(
             "local_path_required",
-            "请使用本地磁盘上的绝对路径；首个开发版本不访问网络盘或目录联接。",
+            "请使用本地磁盘上的绝对路径，不支持网络盘或目录联接。",
             "paths",
         )
     };
@@ -206,14 +206,29 @@ pub fn playback_config(hardware_decoding: bool) -> &'static str {
 }
 
 pub fn open_default_apps() -> Result<()> {
-    open_system_uri("ms-settings:defaultapps")
+    open_system_uri(
+        "ms-settings:defaultapps",
+        "settings_open",
+        "无法打开系统设置，请手动进入设置 → 应用 → 默认应用。",
+        "integration",
+    )
 }
 
 pub fn open_app_installer() -> Result<()> {
-    open_system_uri("ms-windows-store://pdp/?ProductId=9NBLGGH4NNS1")
+    open_system_uri(
+        "ms-windows-store://pdp/?ProductId=9NBLGGH4NNS1",
+        "store_open",
+        "无法打开 Microsoft Store，请手动安装应用安装程序。",
+        "system-mpv",
+    )
 }
 
-fn open_system_uri(target: &str) -> Result<()> {
+fn open_system_uri(
+    target: &str,
+    code: &'static str,
+    message: &'static str,
+    phase: &'static str,
+) -> Result<()> {
     #[cfg(debug_assertions)]
     if std::env::var_os("MPVKIT_TEST_MODE").is_some_and(|v| v == "1") {
         return Ok(());
@@ -231,11 +246,7 @@ fn open_system_uri(target: &str) -> Result<()> {
         )
     };
     if result as isize <= 32 {
-        return Err(AppError::new(
-            "settings_open",
-            "无法打开系统设置，请手动进入设置 → 应用 → 默认应用。",
-            "integration",
-        ));
+        return Err(AppError::new(code, message, phase));
     }
     Ok(())
 }
@@ -255,5 +266,10 @@ pub fn hdr_config(hdr: crate::config::Hdr) -> &'static str {
 }
 
 pub fn open_repository() -> Result<()> {
-    open_system_uri("https://github.com/Leovikii/mpvkit")
+    open_system_uri(
+        "https://github.com/Leovikii/mpvkit",
+        "repository_open",
+        "无法打开浏览器。",
+        "repository",
+    )
 }

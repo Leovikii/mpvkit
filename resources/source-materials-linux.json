@@ -10,7 +10,7 @@
     },
     {
       "file": "thumbfast-MPL-2.txt",
-      "url": "https://raw.githubusercontent.com/po5/thumbfast/0f711de3138c9bd6718209d819ac54022c23ded2/LICENSE",
+      "url": "https://raw.githubusercontent.com/po5/thumbfast/3b02f84d6f1fd2fd94110357e06b989883420a8c/LICENSE",
       "size": 16726,
       "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"
     },
@@ -146,11 +146,6 @@
         "module": "github.com/pkg/browser",
         "version": "v0.0.0-20240102092130-5ac0b6a4141c",
         "sum": "h1:+mdjkGKdHQG3305AYmdv1U2eRNDiU2ErMBj1gwrq8eQ="
-      },
-      {
-        "module": "golang.org/x/sys",
-        "version": "v0.28.0",
-        "sum": "h1:Fksou7UEQUWlKvIdsqzJmUmCX3cZuD2+P3XyyzwMhlA="
       }
     ],
     "goSum": {
@@ -196,6 +191,6 @@
     "deployedSize": 43478,
     "deployedSha256": "bf97dcde4f1b8bd74a5e1c672a436a5584b5db2dc9413ab5585745afd9e1dd8d",
     "modified": false,
-    "method": "Deploy the fixed uosc 5.13.0 release unchanged. Layout and input.conf menus use only public configuration and messages; no appearance bridge or source patch."
+    "method": "Deploy the fixed uosc 5.13.0 release unchanged. Layout, scripts/mpvkit.lua menus and input.conf bindings use only public configuration and messages; no appearance bridge or source patch."
   }
 }

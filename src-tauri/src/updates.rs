@@ -189,7 +189,37 @@ fn select(releases: Vec<Release>, preview: bool) -> Result<Option<(Version, Rele
     }
     Ok(selected)
 }
-fn fetch(url: &str) -> Result<Vec<u8>> {
+fn allowed_update_url(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && matches!(
+            url.host_str(),
+            Some(
+                "api.github.com"
+                    | "github.com"
+                    | "release-assets.githubusercontent.com"
+                    | "objects.githubusercontent.com"
+            )
+        )
+}
+fn http_client() -> Result<reqwest::blocking::Client> {
+    reqwest::blocking::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 5 || !allowed_update_url(attempt.url()) {
+                attempt.error("untrusted redirect")
+            } else {
+                attempt.follow()
+            }
+        }))
+        .user_agent(concat!("MpvKit/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|_| error("update_network"))
+}
+fn fetch(url: &str, client: &mut Option<reqwest::blocking::Client>) -> Result<Vec<u8>> {
     let page_prefix = format!("{API}?per_page=30&page=");
     let page = url.strip_prefix(&page_prefix);
     if page.is_none() {
@@ -225,11 +255,11 @@ fn fetch(url: &str) -> Result<Vec<u8>> {
         }
         return Ok(bytes);
     }
-    let response = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .user_agent(concat!("MpvKit/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|_| error("update_network"))?
+    let client = match client {
+        Some(existing) => existing,
+        None => client.insert(http_client()?),
+    };
+    let response = client
         .get(url)
         .header("Accept", "application/vnd.github+json")
         .send()
@@ -245,12 +275,12 @@ fn fetch(url: &str) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
-fn releases() -> Result<Vec<Release>> {
+fn releases(client: &mut Option<reqwest::blocking::Client>) -> Result<Vec<Release>> {
     let mut all = Vec::new();
     // ponytail: bound discovery to 600 releases; use a server feed if this repository outgrows it.
     for page in 1..=20 {
         let batch: Vec<Release> =
-            serde_json::from_slice(&fetch(&format!("{API}?per_page=30&page={page}"))?)
+            serde_json::from_slice(&fetch(&format!("{API}?per_page=30&page={page}"), client)?)
                 .map_err(|_| error("update_metadata"))?;
         let last = batch.len() < 30;
         all.extend(batch);
@@ -261,7 +291,8 @@ fn releases() -> Result<Vec<Release>> {
     Err(error("update_metadata"))
 }
 fn inspect(preview: bool) -> Result<(Check, Option<Candidate>)> {
-    let Some((version, release)) = select(releases()?, preview)? else {
+    let mut client = None;
+    let Some((version, release)) = select(releases(&mut client)?, preview)? else {
         return Ok((
             Check {
                 status: "noRelease",
@@ -286,7 +317,7 @@ fn inspect(preview: bool) -> Result<(Check, Option<Candidate>)> {
         .iter()
         .find(|a| a.name == "latest.json")
         .ok_or_else(|| error("update_metadata"))?;
-    let bytes = fetch(&metadata.browser_download_url)?;
+    let bytes = fetch(&metadata.browser_download_url, &mut client)?;
     if hash(&bytes) != digest(metadata)? {
         return Err(error("update_metadata"));
     }
@@ -295,7 +326,7 @@ fn inspect(preview: bool) -> Result<(Check, Option<Candidate>)> {
         .iter()
         .find(|a| a.name == "SHA256SUMS")
         .ok_or_else(|| error("update_metadata"))?;
-    let checksums = fetch(&sums.browser_download_url)?;
+    let checksums = fetch(&sums.browser_download_url, &mut client)?;
     if hash(&checksums) != digest(sums)? {
         return Err(error("update_metadata"));
     }
@@ -462,16 +493,23 @@ async fn download(
         return Err(error("update_metadata"));
     }
     let mut received = 0u64;
+    let mut last_percent: Option<u64> = None;
+    let mut last_emit = Instant::now();
     let bytes = update
         .download(
             |size, total| {
                 received += size as u64;
-                let _ = progress.send(Progress {
-                    phase: "download",
-                    percent: total
-                        .filter(|v| *v > 0)
-                        .map(|v| (received.saturating_mul(100) / v).min(100)),
-                });
+                let percent = total
+                    .filter(|v| *v > 0)
+                    .map(|v| (received.saturating_mul(100) / v).min(100));
+                if last_percent != percent || last_emit.elapsed() >= Duration::from_millis(80) {
+                    last_percent = percent;
+                    last_emit = Instant::now();
+                    let _ = progress.send(Progress {
+                        phase: "download",
+                        percent,
+                    });
+                }
             },
             || {
                 let _ = progress.send(Progress {
@@ -550,9 +588,9 @@ pub async fn install_app_update(
     let candidate = take(&state, &id)?;
     let data = platform::default_root()?;
     let config = platform::app_root()?;
-    let _data_lock = deploy::acquire(&data)?;
+    let _data_lock = deploy::lock_target(&data)?;
     let _config_lock = if config != data {
-        Some(deploy::acquire(&config)?)
+        Some(deploy::lock_target(&config)?)
     } else {
         None
     };
@@ -720,5 +758,44 @@ mod tests {
             )
             .is_err()
         );
+    }
+    #[test]
+    fn update_redirects_and_missing_config_locks_stay_bounded() {
+        for ok in [
+            "https://api.github.com/repos/Leovikii/mpvkit/releases",
+            "https://github.com/Leovikii/mpvkit/releases/download/v0.2.0/latest.json",
+            "https://release-assets.githubusercontent.com/file",
+            "https://objects.githubusercontent.com/file",
+        ] {
+            assert!(
+                allowed_update_url(&reqwest::Url::parse(ok).unwrap()),
+                "{ok}"
+            );
+        }
+        for bad in [
+            "http://github.com/Leovikii/mpvkit/releases",
+            "https://evil.invalid/latest.json",
+            "https://user:pass@github.com/file",
+            "https://github.com:444/file",
+        ] {
+            assert!(
+                !allowed_update_url(&reqwest::Url::parse(bad).unwrap()),
+                "{bad}"
+            );
+        }
+        let sandbox =
+            std::env::temp_dir().join(format!("mpvkit-update-lock-{}", deploy::operation_id()));
+        let missing_config = sandbox.join("mpv");
+        std::fs::create_dir_all(&sandbox).unwrap();
+        let lock = deploy::lock_target(&missing_config).unwrap();
+        assert!(!deploy::status(&missing_config).unwrap().recovery_required);
+        assert!(!missing_config.exists());
+        assert!(!missing_config.join(".mpvkit/owner.json").exists());
+        assert_eq!(
+            deploy::acquire(&missing_config).unwrap_err().code,
+            "target_locked"
+        );
+        drop(lock);
+        std::fs::remove_dir_all(sandbox).unwrap();
     }
 }
