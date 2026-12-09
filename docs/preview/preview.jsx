@@ -10,7 +10,7 @@ import pkg from '../../package.json';
 import './preview.css';
 const params = new URLSearchParams(location.search);
 const linux = params.get('updates') === 'linux';
-const assets = [{id:'uosc',version:'5.13.0'},{id:'thumbfast',version:'0f711de3138c9bd6718209d819ac54022c23ded2'},{id:'subtitle-font',version:'1.530'}].map(asset=>({...asset,size:100,url:'https://example.invalid/'+asset.id,sha256:'0'.repeat(64)}));
+const assets = [{id:'uosc',version:'5.13.0'},{id:'thumbfast',version:'3b02f84d6f1fd2fd94110357e06b989883420a8c'},{id:'subtitle-font',version:'1.530'}].map(asset=>({...asset,size:100,url:'https://example.invalid/'+asset.id,sha256:'0'.repeat(64)}));
 const clone = value => structuredClone(value);
 const files = (settings,language=configured?installedLanguage:preferences.language) => sampleFiles({...settings,quality:settings.profile,language});
 const pause = () => new Promise(resolve=>setTimeout(resolve,180));

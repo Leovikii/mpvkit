@@ -68,11 +68,11 @@ pub const ASSETS: &[Asset] = &[
     },
     Asset {
         id: "thumbfast",
-        version: "0f711de3138c9bd6718209d819ac54022c23ded2",
+        version: "3b02f84d6f1fd2fd94110357e06b989883420a8c",
         project: "https://github.com/po5/thumbfast",
-        url: "https://raw.githubusercontent.com/po5/thumbfast/0f711de3138c9bd6718209d819ac54022c23ded2/thumbfast.lua",
-        size: 32_495,
-        sha256: "a3d08e71eae8b892f6cd39f9593ea219768e709312d176bca883841b156448bf",
+        url: "https://raw.githubusercontent.com/po5/thumbfast/3b02f84d6f1fd2fd94110357e06b989883420a8c/thumbfast.lua",
+        size: 32_693,
+        sha256: "6f695a6ca40e0e34be11f67d64f184be34aebd104747420b84bd6e0af7464212",
         format: Format::Raw,
     },
     Asset {

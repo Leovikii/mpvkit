@@ -50,20 +50,20 @@
     },
     {
       "id": "thumbfast",
-      "version": "0f711de3138c9bd6718209d819ac54022c23ded2",
+      "version": "3b02f84d6f1fd2fd94110357e06b989883420a8c",
       "project": "https://github.com/po5/thumbfast",
       "distributor": "https://github.com/po5/thumbfast",
-      "commit": "0f711de3138c9bd6718209d819ac54022c23ded2",
+      "commit": "3b02f84d6f1fd2fd94110357e06b989883420a8c",
       "platform": "windows-x64",
-      "url": "https://raw.githubusercontent.com/po5/thumbfast/0f711de3138c9bd6718209d819ac54022c23ded2/thumbfast.lua",
-      "size": 32495,
-      "sha256": "a3d08e71eae8b892f6cd39f9593ea219768e709312d176bca883841b156448bf",
-      "checksumSource": "fixed Git blob 6f71902500a8e9e776f48e17f745af85b4196170, local SHA-256",
+      "url": "https://raw.githubusercontent.com/po5/thumbfast/3b02f84d6f1fd2fd94110357e06b989883420a8c/thumbfast.lua",
+      "size": 32693,
+      "sha256": "6f695a6ca40e0e34be11f67d64f184be34aebd104747420b84bd6e0af7464212",
+      "checksumSource": "fixed Git blob 6f89edf2072ca8702f2a37d08562dab192872260, local SHA-256",
       "license": {
         "identifier": "MPL-2.0",
         "status": "text-verified",
         "materials": [
-          "https://github.com/po5/thumbfast/blob/0f711de3138c9bd6718209d819ac54022c23ded2/LICENSE"
+          "https://github.com/po5/thumbfast/blob/3b02f84d6f1fd2fd94110357e06b989883420a8c/LICENSE"
         ]
       },
       "dependencies": [
