@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import net from 'node:net';
 import {spawn,execFileSync} from 'node:child_process';
+const wsl = /microsoft/i.test(os.release());
 const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-beta1-ui-'));
 const root=path.join(sandbox,'data');
 await fs.mkdir(path.join(root,'test-tools/updates'),{recursive:true});
@@ -40,7 +41,8 @@ try{
   try{execFileSync('qdbus6',['org.kde.KWin','/Scripting/Script'+id,'org.kde.kwin.Script.run']);}finally{execFileSync('qdbus6',['org.kde.KWin','/Scripting','org.kde.kwin.Scripting.unloadScript',name]);}
  }
  const windowManagerOverride=observedInitialSize.width!==560||observedInitialSize.height!==760;
- if(process.env.MPVKIT_TEST_RESIZE_WINDOW==='1')await resizeTestWindow(560,760);
+ const resize = !wsl && process.env.MPVKIT_TEST_RESIZE_WINDOW==='1';
+ if(resize)await resizeTestWindow(560,760);
  await wait(()=>evaluate('innerWidth<=560'),'startup narrow size (external geometry restoration must be disabled or explicitly resized for layout tests)');
  const initialSize=await evaluate('({width:innerWidth,height:innerHeight,dpr:devicePixelRatio})');
  assert.equal(initialSize.width,560,'narrow content width');
@@ -113,18 +115,26 @@ try{
   await evaluate(`(()=>{const select=[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='dark'));select.value=${JSON.stringify(theme)};select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   await wait(()=>evaluate(`document.documentElement.getAttribute('data-mantine-color-scheme')===${JSON.stringify(process.env.GTK_THEME?.toLowerCase().includes('highcontrast')?'light':theme)}`),'theme '+theme);
   await click('返回');await pause(350);
-  assert.equal(await evaluate('document.querySelector(".app-shell").dataset.material'),String(!(await ipc('desktop_environment')).highContrast));
+  const appearance = await ipc('apply_appearance');
+  await wait(()=>evaluate(`document.querySelector(".app-shell").dataset.material===${JSON.stringify(String(appearance.material))}`),'native material state');
+  assert.equal(appearance.material, !wsl && !appearance.highContrast);
   assert(await evaluate('document.querySelector(".page-scroll").scrollWidth<=document.querySelector(".page-scroll").clientWidth'));
-  await capture(theme);
-  await click('设置');await pause(350);await capture('settings-'+theme);
+  if(!wsl)await capture(theme);
+  await click('设置');await pause(350);
+  if(!wsl)await capture('settings-'+theme);
  }
- await resizeTestWindow(100,100);await pause(200);const minimumSize=await evaluate('({width:innerWidth,height:innerHeight})');assert(minimumSize.width===480&&minimumSize.height>=600,'minimum content size');await resizeTestWindow(560,760);await pause(200);
+ let minimumSize = null;
+ if (!wsl) {
+  await resizeTestWindow(100,100);await pause(200);
+  minimumSize=await evaluate('({width:innerWidth,height:innerHeight})');assert(minimumSize.width===480&&minimumSize.height>=600,'minimum content size');
+  await resizeTestWindow(560,760);await pause(200);
+ }
  const waylandLog=await fs.readFile(path.join(sandbox,'window.log'),'utf8');
  assert(waylandLog.includes('.set_app_id("io.github.mpvkit")'),'Wayland app ID must match the packaged desktop file');
  const decorationModes=[...waylandLog.matchAll(/org_kde_kwin_server_decoration#\d+\.mode\((\d)\)/g)];
- assert.equal(decorationModes.at(-1)?.[1],'2','KWin must supply server-side decoration');
+ if(!wsl)assert.equal(decorationModes.at(-1)?.[1],'2','KWin must supply server-side decoration');
  assert(!waylandLog.includes('.request_mode(1)'),'application must not force client-side decoration');
  assert.deepEqual(await evaluate('window.__testErrors'),[]);
- const evidence={root,observedInitialSize,layoutSize:initialSize,minimumSize,layoutExplicitlyResized:process.env.MPVKIT_TEST_RESIZE_WINDOW==='1',windowManagerOverride,unifiedInstall:true,completeRemoval:true,failedCoreStillCleans:true,saveKeepsComponents:true,version:(await ipc('app_information')).version,passed:true,captures,material:await ipc('apply_appearance'),serverDecoration:true,systemLanguage:{languages:desktop.languages,resolved:expected},waylandAppId:'io.github.mpvkit'};
+ const evidence={root,observedInitialSize,layoutSize:initialSize,minimumSize,layoutExplicitlyResized:resize,windowManagerOverride,unifiedInstall:true,completeRemoval:true,failedCoreStillCleans:true,saveKeepsComponents:true,version:(await ipc('app_information')).version,passed:true,captures,material:(await ipc('apply_appearance')).material,serverDecoration:wsl?null:true,systemLanguage:{languages:desktop.languages,resolved:expected},waylandAppId:'io.github.mpvkit'};
  await fs.writeFile(path.join(sandbox,'result.json'),JSON.stringify(evidence,null,2)+'\n');console.log(JSON.stringify(evidence,null,2));
 }catch(error){if(readPage)await fs.writeFile(path.join(sandbox,'failure.txt'),await readPage().catch(()=>''));throw error;}finally{ws?.close();child.kill();await new Promise(r=>child.exitCode===null?child.once('exit',r):r());await log.close();console.log('Evidence:',sandbox);}

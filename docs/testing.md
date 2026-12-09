@@ -52,10 +52,11 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked arch_wayland_install_pl
 # 同上参数运行 arch_wayland_extended_window_and_render_matrix -- --ignored --nocapture
 
 # 3. 原生 GTK/WebKit UI 与 KWin SSD 检查
-node scripts/test-linux-ui.mjs    # 高对比实色另跑 GTK_THEME=HighContrast
+node scripts/test-linux-ui.mjs    # 用内嵌前端的 debug 构建，高对比另跑 GTK_THEME=HighContrast
 ```
 
 WSLg 可在测试进程中设置 `MPVKIT_TEST_SOFTWARE_VULKAN=1`，并通过 `VK_DRIVER_FILES` 选择本地软件 Vulkan ICD，以验证播放与队列逻辑。实体硬解和 HDR 仍需硬件测试。
+GTK/WebKit 用例在 WSLg 检查实色和应用流程。KWin 环境另检查最小尺寸、服务端装饰和截图。
 
 - **Arch 本地包与元数据检查**：非 root 运行 `node scripts/release.mjs arch <新输出目录> [executable]`，再跑 `MPVKIT_TEST_PACKAGE=... cargo test ... packaged_metadata_matches_pacman -- --ignored` 与 `bash scripts/test-arch-package.sh <pkg.tar.zst>`；仅 `makepkg` 打包与 `-dd/--noscriptlet` 载荷验收，不代替真实 Polkit 授权与跨版本升级。
 

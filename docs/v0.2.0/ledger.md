@@ -63,6 +63,8 @@
 
 WSLg 软件 Vulkan 扩展矩阵通过。横向和纵向各用一份 MPV 原生参考测量窗口边界，覆盖横屏、竖屏、超宽、4K、早期改尺寸与切集，以及 3 种画质 × 3 种 HDR 选项的软件渲染路径。显式 HTTPS 验收通过，程序下载并验证 uosc、thumbfast 与文楷字体固定字节。
 
+内嵌前端的 debug 构建在 WSLg 通过 GTK/WebKit 原生界面测试，普通模式和 `GTK_THEME=HighContrast` 各一次。验证了 560×760、系统语言、主题实色、统一预览与安装、保存不重装增强组件、核心移除失败仍清除配置。KWin 最小尺寸、服务端装饰与 KWin 截图待对应环境验证。
+
 Windows CI 的 Clippy、Rust 单测与七场景 NSIS 页面探针通过。一次性密钥包完成普通首装、完成页启动和同版静默重装。测试卸载后立即安装 rc.1 时，旧安装器退出码为 2。已修正测试，在重装前同时等待主程序、卸载器和卸载注册项全部清除，升级与重启仍待 CI 复验。[Windows 作业日志](https://github.com/Leovikii/mpvkit/actions/runs/48259668596/job/148150539690)
 
 ---
