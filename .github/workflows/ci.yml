@@ -89,9 +89,31 @@ jobs:
           cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
           cargo test --locked --manifest-path src-tauri/Cargo.toml
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: runner.os == 'Linux'
         with:
           node-version: 24.19.0
+      - name: Windows installer acceptance with an ephemeral key
+        if: runner.os == 'Windows'
+        timeout-minutes: 12
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          if ($version -ne '0.2.0') { exit 0 }
+          npm install --global pnpm@11.25.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force .local/release | Out-Null
+          pnpm tauri signer generate --ci --write-keys .local/acceptance.key | Out-Null
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content -Raw .local/acceptance.key
+          $env:MPVKIT_UPDATER_PUBLIC_KEY = Get-Content -Raw .local/acceptance.key.pub
+          node scripts/build-windows.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Remove-Item -LiteralPath .local/acceptance.key,.local/acceptance.key.pub
+          Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY,Env:MPVKIT_UPDATER_PUBLIC_KEY
+          $installer = "src-tauri/target/release/bundle/nsis/MpvKit_${version}_x64-setup.exe"
+          Copy-Item -LiteralPath $installer, "$installer.sig" -Destination .local/release/
+          node scripts/test-windows-installer.mjs --candidate
       - name: Arch package and isolated Pacman checks
         if: runner.os == 'Linux'
         run: |

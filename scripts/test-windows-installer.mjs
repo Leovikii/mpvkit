@@ -2,8 +2,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {spawn, execFileSync} from 'node:child_process';
 assert.equal(process.platform, 'win32');
+const candidateMode = process.argv[2] === '--candidate';
+if (candidateMode) {
+ assert.equal(process.env.GITHUB_ACTIONS, 'true');
+ assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
+}
 const template = fs.readFileSync('packaging/windows/installer.nsi', 'utf8').replaceAll('\r\n', '\n');
 const directory = path.resolve('.local/rc1-installer-' + Date.now()); fs.mkdirSync(directory, {recursive:true});
 const compiler = path.join(process.env.LOCALAPPDATA, 'tauri/NSIS/makensis.exe');
@@ -67,8 +73,12 @@ ${success}
 `);
 compile('probe.nsi');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function wait(check, label) { for (let i=0;i<100;i++) { if (await check()) return; await sleep(50); } assert.fail(label); }
-function controls(pid, action='read') {
+async function wait(check, label, timeout=5000) {
+ const deadline=Date.now()+timeout;
+ while(Date.now()<deadline){if(await check())return;await sleep(50);}
+ assert.fail(label);
+}
+function controls(pid, action='read', image=path.join(directory,'probe.exe')) {
  const script = `$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 Add-Type -TypeDefinition '
@@ -83,14 +93,14 @@ public class Probe {
  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
 }'
 $process=Get-Process -Id ${pid}
-if($process.Path -ine '${path.join(directory,'probe.exe').replaceAll("'","''")}'){throw 'Unexpected probe image'}
+if($process.Path -ine '${image.replaceAll("'","''")}'){throw 'Unexpected installer image'}
 $windows=[Collections.Generic.List[object]]::new()
 [Probe]::EnumWindows({param($h,$p) $owner=0;[void][Probe]::GetWindowThreadProcessId($h,[ref]$owner);if($owner -eq ${pid}){
  [Probe]::EnumChildWindows($h,{param($c,$unused) $s=[Text.StringBuilder]::new(512);[void][Probe]::GetWindowText($c,$s,512);$windows.Add(@{handle=$c.ToInt64();id=[Probe]::GetDlgCtrlID($c);text=$s.ToString()});return $true},[IntPtr]::Zero)|Out-Null
 };return $true},[IntPtr]::Zero)|Out-Null
 ${action==='uncheck'?`$check=$windows|Where-Object {$_.text -match '启动 MpvKit|Launch MpvKit'}|Select-Object -First 1;if(!$check){throw 'Missing checkbox'};[void][Probe]::SendMessage([IntPtr]$check.handle,0xF1,[IntPtr]::Zero,[IntPtr]::Zero)`:''}
 ${action==='finish'?`$button=$windows|Where-Object id -eq 1|Select-Object -First 1;if(!$button){throw 'Missing Finish button'};[void][Probe]::SendMessage([IntPtr]$button.handle,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)`:''}
-$windows|ConvertTo-Json -Compress
+ConvertTo-Json -InputObject @($windows.ToArray()) -Compress
 `;
  return JSON.parse(execFileSync('powershell.exe', ['-NoProfile','-OutputFormat','Text','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')], {encoding:'utf8'}));
 }
@@ -123,3 +133,63 @@ for (const {args,launch,interactive,unchecked,failed} of [
  } finally { if(child.exitCode===null) child.kill(); }
 }
 write('result.json',JSON.stringify({passed:true,results},null,2));console.log('NSIS page probe passed: '+directory);
+
+if (candidateMode) {
+ const version=JSON.parse(fs.readFileSync('package.json','utf8')).version;
+ const candidate=path.resolve(`.local/release/MpvKit_${version}_x64-setup.exe`);
+ const installRoot=path.join(process.env.LOCALAPPDATA,'Programs','MpvKit');
+ const executable=path.join(installRoot,'mpvkit.exe');
+ const uninstall=path.join(installRoot,'uninstall.exe');
+ const previous=path.join(directory,'MpvKit_0.2.0-rc.1_x64-setup.exe');
+ const fingerprint=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+ const start=(image,args=[])=>spawn(image,args,{stdio:'ignore',windowsHide:args.includes('/S')});
+ async function finish(child,label) {
+  await wait(()=>child.exitCode!==null||child.signalCode!==null,label,90000);
+  assert.equal(child.exitCode,0,label);
+ }
+ const appProcesses=()=>{
+  const script=`Get-Process mpvkit -ErrorAction SilentlyContinue | Where-Object Path -EQ '${executable.replaceAll("'","''")}' | Select-Object -ExpandProperty Id; exit 0`;
+  return execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{encoding:'utf8'})
+   .trim().split(/\s+/).filter(Boolean).map(Number);
+ };
+ const stopApp=async()=>{
+  for(const id of appProcesses()){
+   try{process.kill(id);}catch(error){if(error.code!=='ESRCH')throw error;}
+  }
+  await wait(()=>appProcesses().length===0,'installed process exits');
+ };
+ assert(!fs.existsSync(installRoot),'candidate tests need a clean hosted runner');
+ assert(fs.existsSync(candidate+'.sig'),'updater signature is required');
+ execFileSync('curl.exe',['--fail','--silent','--show-error','--location','--max-time','90','--output',previous,
+  'https://github.com/Leovikii/mpvkit/releases/download/v0.2.0-rc.1/MpvKit_0.2.0-rc.1_x64-setup.exe']);
+ assert.equal(fingerprint(previous),'fd61ac7aa6eec297a934e976cc674a7f6ffeec93a40205b6c836b03b94e9c2f7');
+ const fresh=start(candidate);
+ try {
+  await wait(()=>fresh.exitCode===null&&controls(fresh.pid,'read',candidate).some(item=>/启动 MpvKit|Launch MpvKit/.test(item.text)),
+   'ordinary installer reaches Finish',90000);
+  assert.deepEqual(appProcesses(),[]);
+  controls(fresh.pid,'finish',candidate);
+  await finish(fresh,'ordinary install');
+  await wait(()=>appProcesses().length===1,'Finish launches MpvKit once',45000);
+  const expected=fingerprint(executable);
+  await stopApp();
+  await finish(start(candidate,['/S']),'silent reinstall');
+  assert.equal(fingerprint(executable),expected);
+  assert.deepEqual(appProcesses(),[]);
+  await finish(start(uninstall,['/S']),'first uninstall');
+  assert(!fs.existsSync(executable));
+  await finish(start(previous,['/S']),'install previous release');
+  assert.notEqual(fingerprint(executable),expected);
+  const old=start(executable);
+  await wait(()=>appProcesses().includes(old.pid),'previous app starts',45000);
+  await finish(start(candidate,['/UPDATE','/P','/R']),'updater-mode install');
+  await wait(()=>{const running=appProcesses();return running.length===1&&!running.includes(old.pid);},'updater restarts once',45000);
+  assert.equal(fingerprint(executable),expected);
+  console.log('PASS: signed NSIS fresh install, Finish launch, reinstall, cross-version updater mode and restart');
+ } finally {
+  if(fresh.exitCode===null&&fresh.signalCode===null)fresh.kill();
+  await stopApp();
+  if(fs.existsSync(uninstall))await finish(start(uninstall,['/S']),'candidate uninstall');
+  assert(!fs.existsSync(executable),'installed app was removed');
+ }
+}

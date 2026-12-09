@@ -428,7 +428,8 @@ fn junction_target_cannot_redirect_deployment() {
     command.args(["-NoProfile","-NonInteractive","-Command",
         "New-Item -ItemType Junction -Path $env:MPVKIT_TEST_LINK -Target $env:MPVKIT_TEST_OUTSIDE -ErrorAction Stop | Out-Null"])
         .env("MPVKIT_TEST_LINK",&link).env("MPVKIT_TEST_OUTSIDE",&outside);
-    crate::mpv::capture_command(command, Duration::from_secs(10)).unwrap();
+    // Cold PowerShell startup on Windows CI can take longer than a player probe.
+    crate::mpv::capture_command(command, Duration::from_secs(45)).unwrap();
     assert_eq!(
         prepare_install(
             &root,
@@ -441,7 +442,7 @@ fn junction_target_cannot_redirect_deployment() {
         .code,
         "local_path_required"
     );
-    assert!(!outside.join("mpv.conf").exists());
+    assert!(!outside.join("witness.lua").exists());
     // Remove only the junction itself; never recurse into its target.
     fs::remove_dir(link).unwrap();
 }

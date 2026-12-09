@@ -6,6 +6,7 @@
 
 - 触发于目标 `main` 的 PR 与 `merge_group`；仅纯文档（`README.md`、`AGENTS.md`、`docs/**/*.md`、`docs/vendor/**`）跳过编译，工作流、预览代码（`docs/preview/**`）与许可材料改动仍执行完整检查。汇总任务 **CI** 必须成功。
 - 前端构建一次，Windows 与 Arch（容器固定镜像摘要）共用 `dist` 执行 `fmt`/`clippy`/`test`；Arch 额外构建 debug ELF、`makepkg`、`packaged_metadata_matches_pacman` 与 `test-arch-package.sh`（`-dd/--noscriptlet`）。
+- v0.2.0 的 Windows PR 检查用一次性密钥构建安装器，在 GitHub runner 验证首装、重装、卸载及更新重启。正式发布构建用正式签名包复跑这套验证，成功后才上传发布资产。
 
 ## 自动发布与重试（`release.yml`）
 
