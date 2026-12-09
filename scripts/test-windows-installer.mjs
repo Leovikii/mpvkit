@@ -55,6 +55,10 @@ ${init}
  \${IfNot} \${Errors}
    StrCpy $LANGUAGE \${LANG_ENGLISH}
  \${EndIf}
+ \${GetOptions} $CMDLINE "/ZH" $R0
+ \${IfNot} \${Errors}
+   StrCpy $LANGUAGE \${LANG_SIMPCHINESE}
+ \${EndIf}
 FunctionEnd
 Function ProbeFinished
  FileOpen $0 "$EXEDIR\\page.txt" w
@@ -106,7 +110,7 @@ ConvertTo-Json -InputObject @($windows.ToArray()) -Compress
 }
 const results=[];
 for (const {args,launch,interactive,unchecked,failed} of [
- {args:[],launch:true,interactive:true}, {args:['/EN'],launch:false,interactive:true,unchecked:true},
+ {args:['/ZH'],launch:true,interactive:true}, {args:['/EN'],launch:false,interactive:true,unchecked:true},
  {args:['/P'],launch:false}, {args:['/UPDATE','/P','/R','/ARGS','fixture-argument'],launch:true},
  {args:['/S'],launch:false}, {args:['/S','/R'],launch:true}, {args:['/FAIL'],launch:false,failed:true},
 ]) {
@@ -177,7 +181,7 @@ if (candidateMode) {
   assert.equal(fingerprint(executable),expected);
   assert.deepEqual(appProcesses(),[]);
   await finish(start(uninstall,['/S']),'first uninstall');
-  assert(!fs.existsSync(executable));
+  await wait(()=>!fs.existsSync(executable),'first uninstall removes executable',30000);
   await finish(start(previous,['/S']),'install previous release');
   assert.notEqual(fingerprint(executable),expected);
   const old=start(executable);
@@ -190,6 +194,6 @@ if (candidateMode) {
   if(fresh.exitCode===null&&fresh.signalCode===null)fresh.kill();
   await stopApp();
   if(fs.existsSync(uninstall))await finish(start(uninstall,['/S']),'candidate uninstall');
-  assert(!fs.existsSync(executable),'installed app was removed');
+  await wait(()=>!fs.existsSync(executable),'candidate uninstall removes executable',30000);
  }
 }

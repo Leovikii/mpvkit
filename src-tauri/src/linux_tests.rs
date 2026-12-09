@@ -73,6 +73,16 @@ fn request(socket: &Path, command: serde_json::Value) -> serde_json::Value {
     }
     panic!("IPC response missing")
 }
+
+fn time_pos(socket: &Path) -> Option<f64> {
+    // MPV can answer IPC before a newly loaded file has a time position.
+    request(
+        socket,
+        serde_json::json!(["expand-text", "${=time-pos:unavailable}"]),
+    )
+    .as_str()
+    .and_then(|value| value.parse().ok())
+}
 struct PlaybackGuard(PathBuf);
 impl Drop for PlaybackGuard {
     fn drop(&mut self) {
@@ -243,11 +253,7 @@ fn arch_wayland_install_playback_and_uninstall() {
     )
     .unwrap();
     request(&socket, serde_json::json!(["seek", 4, "absolute+exact"]));
-    wait(|| {
-        request(&socket, serde_json::json!(["get_property", "time-pos"]))
-            .as_f64()
-            .is_some_and(|t| t >= 4.0)
-    });
+    wait(|| time_pos(&socket).is_some_and(|t| t >= 4.0));
     request(&socket, serde_json::json!(["quit"]));
     wait(|| UnixStream::connect(&socket).is_err());
     assert!(player.wait().unwrap().success());
@@ -266,19 +272,8 @@ fn arch_wayland_install_playback_and_uninstall() {
         .spawn()
         .unwrap();
     wait(|| UnixStream::connect(&socket).is_ok());
-    // MPV accepts IPC before the reopened file has a time position.
-    wait(|| {
-        request(
-            &socket,
-            serde_json::json!(["expand-text", "${=time-pos:unavailable}"]),
-        ) != "unavailable"
-    });
-    assert!(
-        request(&socket, serde_json::json!(["get_property", "time-pos"]))
-            .as_f64()
-            .unwrap()
-            >= 4.0
-    );
+    wait(|| time_pos(&socket).is_some());
+    assert!(time_pos(&socket).unwrap() >= 4.0);
     assert_eq!(
         request(&socket, serde_json::json!(["get_property", "volume"])).as_f64(),
         Some(100.0)

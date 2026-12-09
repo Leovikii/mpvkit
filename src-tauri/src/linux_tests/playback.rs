@@ -94,7 +94,7 @@ pub(super) fn verify(root: &Path, media: &Path) {
             .spawn()
             .unwrap();
         wait(|| socket.exists());
-        wait(|| get("time-pos").is_number());
+        wait(|| time_pos(&socket).is_some());
         child
     };
     let finish_file = || {
@@ -175,7 +175,7 @@ pub(super) fn verify(root: &Path, media: &Path) {
     );
     request(&socket, json!(["script-binding", "uosc/shuffle"]));
     request(&socket, json!(["set_property", "playlist-pos", 1]));
-    wait(|| get("playlist-pos") == 1 && get("time-pos").is_number());
+    wait(|| get("playlist-pos") == 1 && time_pos(&socket).is_some());
     request(&socket, json!(["keypress", "`"]));
     wait(|| get("user-data")["mpv"]["console"]["open"] == true);
     let paused = get("pause");
@@ -206,7 +206,7 @@ pub(super) fn verify(root: &Path, media: &Path) {
     )
     .unwrap();
     finish_file();
-    wait(|| get("playlist-pos") == 2 && get("time-pos").as_f64().is_some_and(|t| t < 1.0));
+    wait(|| get("playlist-pos") == 2 && time_pos(&socket).is_some_and(|t| t < 1.0));
     finish_file();
     wait(|| get("pause") == true && child.try_wait().unwrap().is_none());
     request(&socket, json!(["quit"]));
@@ -226,7 +226,7 @@ pub(super) fn verify(root: &Path, media: &Path) {
     assert!(child.wait().unwrap().success());
     child = play(&[&second], true, false);
     finish_file();
-    wait(|| get("playlist-pos") == 2 && get("time-pos").as_f64().is_some_and(|t| t < 1.0));
+    wait(|| get("playlist-pos") == 2 && time_pos(&socket).is_some_and(|t| t < 1.0));
     finish_file();
     wait(|| child.try_wait().unwrap().is_some());
     assert!(child.wait().unwrap().success());
