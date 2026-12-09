@@ -1,6 +1,6 @@
 # v0.2.0 台账（基线、缺陷、合规与验收）
 
-更新：2026-12-09。正式版候选为 `dev` 的 `2c002d6`（`0.2.0`，预设修订 5）。公开版本仍为 `0.2.0-rc.1`。Windows 隔离安装和 uosc 合规仍待关闭，`releaseReady=false`。[草稿 PR #23](https://github.com/Leovikii/mpvkit/pull/23)
+更新：2026-12-09。正式版候选为 `0.2.0`，预设修订 5。`9c75999` 已通过双端 CI 与 Windows 隔离安装验收，生产签名包由正式发布流程复验。公开版本仍为 `0.2.0-rc.1`，uosc 来源裁定待维护者确认，`releaseReady=false`。[草稿 PR #23](https://github.com/Leovikii/mpvkit/pull/23)
 
 ---
 
@@ -67,6 +67,8 @@ WSLg 软件 Vulkan 扩展矩阵通过。横向和纵向各用一份 MPV 原生�
 
 Windows CI 的 Clippy、Rust 单测与七场景 NSIS 页面探针通过。一次性密钥包完成普通首装、完成页启动和同版静默重装。测试卸载后立即安装 rc.1 时，旧安装器退出码为 2。已修正测试，在重装前同时等待主程序、卸载器和卸载注册项全部清除，升级与重启仍待 CI 复验。[Windows 作业日志](https://github.com/Leovikii/mpvkit/actions/runs/48259668596/job/148150539690)
 
+`9c75999` 在 Windows 2022 一次性 runner 通过 Clippy、62 项 Rust 测试（5 项默认忽略）、七场景页面探针、一次性密钥安装包首装、完成页启动、同版静默重装、拆除旧登记、从 rc.1 跨版本安装、单次重启与最终卸载。升级使用实际 NSIS updater 参数。安装包的生产密钥和真实公开更新链路由发布工作流与匿名验收复核。[双端 CI](https://github.com/Leovikii/mpvkit/actions/runs/48262348739)
+
 ---
 
 ## 三、未关闭设备与隔离系统验收矩阵
@@ -77,7 +79,7 @@ Windows CI 的 Clippy、Rust 单测与七场景 NSIS 页面探针通过。一次
 | --- | --- | --- |
 | WSL Arch Linux 验收 | `/tmp/mpvkit-wsl` 下已完成 `pnpm build`（`tsc`+`vite`）、`pnpm test:frontend`（2 passed）、`release.test.mjs`（17 passed）、`ci-changes.test.mjs`（1 passed）、`verify-release.mjs gate`、`collect-app-notices.mjs --check`（双端 331/587、410/717）、`cargo fmt --check`、`cargo clippy --locked --all-targets -- -D warnings`、`cargo test --locked`（68 passed, 0 failed, 5 ignored）、`playback-policy.lua` / `window-policy.lua`（真实 `mpv v0.42.0`）、`desktop-file-validate`、`node docs/preview/build.mjs`、`python3 scripts/test-single-instance.py`（WSLg Wayland 全通过）、`makepkg`、`namcap`（0 Error 且无 world-writable 警告）、`packaged_metadata_matches_pacman`（1 passed）、`test-arch-package.sh` 与真实 `pacman -U` 安装/归属/重装/卸载 | 已通过（满足 Linux 发布门槛） |
 | Linux 物理机 KDE Wayland | 真实 KDE KWin SSD、`ext_background_effect_v1` 模糊、`mpvkit-window.lua` 物理拖动/多屏 DPI、真实 Polkit 图形授权弹窗与硬件 Vulkan/HDR | 已知边界（无物理机，不阻断发布） |
-| Windows 真实安装与更新 | 隔离用户/VM 下正式签名 NSIS 首装、同版重装、跨版本升级、卸载、安装完成页“启动 MpvKit”、运行中程序处理与 `updater` 单次自动重启 | 待隔离系统验收 |
+| Windows 真实安装与更新 | 一次性 Windows runner 上使用临时 updater 密钥签名，真实 NSIS 首装、重装、跨版本升级、完成页启动、运行中更新重启与卸载 | 候选版已通过。生产签名包待发布工作流复验 |
 | 硬件 HDR 与无障碍 | 真实 HDR 显示器/系统 HDR 输出矩阵、双端屏幕阅读器与键盘辅助技术完整走查 | 待设备验收 |
 
 ---
@@ -102,7 +104,6 @@ Windows CI 的 Clippy、Rust 单测与七场景 NSIS 页面探针通过。一次
 
 ## 五、当前未检查范围
 
-- Windows Clippy 与单测已在 `fc2366d` 通过，修订 5 以 PR CI 为准。本机未配置 Windows MSVC/Rust 工具链。
-- Windows 原生 E2E 套件（`native-v016.test.mjs`、`test-windows-installer.mjs`）及隔离系统下签名 NSIS 安装/升级/自更新验收。
+- Windows 完整播放器 E2E 套件（`native-v016.test.mjs`）本轮未复跑。临时密钥签名 NSIS 已在 Windows CI 验收，生产签名包与公开更新尚待验证。
 - 本轮通过 uosc 来源校验、helper 重建脚本和 Go 声明的 11 项单测，并用固定 Go 源码复核随仓声明 47 项。npm 当前返回的 `2.3.8.json` 为 2908 字节，已核对包名、版本与 tarball 的 SHA-512 完整性后录入新元数据摘要。包 tarball、两份源归档和许可原文摘要保持一致，滚动条许可 5 项测试通过。[滚动条许可固定证据](../v0.1.0/evidence/2026-10-20-scroll-bar-license.json)
 - 仍未逐行审阅 Rust 各子测试模块与 Windows 原生测试脚本全部源码实现；`#10` 按需 CSS 拆分因无视觉 E2E 回归环境暂未启用。
