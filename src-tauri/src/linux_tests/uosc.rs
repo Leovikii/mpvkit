@@ -44,6 +44,7 @@ pub(super) fn verify(root: &Path, media: &Path, extended: bool) {
     let spawn_player = |name: &str, extra: &[&str], source: &Path| {
         let _ = fs::remove_file(&socket);
         let child = platform::command(Path::new("/usr/bin/mpv"))
+            .args(software_vulkan())
             .env("MPV_HOME", &config)
             .args([
                 "--ao=null",

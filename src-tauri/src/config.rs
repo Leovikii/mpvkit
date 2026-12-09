@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 // One revision for the complete preset; UI-only changes do not increment it.
-pub const PRESET_REVISION: u32 = 4;
+pub const PRESET_REVISION: u32 = 5;
 
 mod menu;
 pub use menu::Language;
@@ -145,7 +145,10 @@ fn base_files(player: &Path, settings: &Settings, language: Language) -> Result<
         conf.push_str(&format!("{key}={value}\n"));
     }
     conf.push_str("input-builtin-bindings=no\nvideo-sync=audio\ninterpolation=no\nsub-font=LXGW WenKai Screen\nsave-position-on-quit=yes\nwatch-later-options=start\nresume-playback=yes\nwatch-later-directory=~~/watch_later\n");
-    conf.push_str("directory-filter-types=video,audio\ndirectory-mode=ignore\nsub-auto=exact\n");
+    // Desktop MPV waits for its first file, then lets keep-open decide what happens at EOF.
+    conf.push_str(
+        "idle=once\ndirectory-filter-types=video,audio\ndirectory-mode=ignore\nsub-auto=exact\n",
+    );
     // Append individual paths so the same config works with Windows and Unix separators.
     for directory in ["sub", "subs", "subtitle", "subtitles"] {
         conf.push_str(&format!("sub-file-paths-append={directory}\n"));
@@ -367,6 +370,7 @@ mod tests {
             "sub-font=LXGW WenKai Screen\n",
             "autofit=75%x75%\n",
             "auto-window-resize=no\n",
+            "idle=once\n",
             "autocreate-playlist=filter\n",
             "directory-filter-types=video,audio\n",
             "directory-mode=ignore\n",

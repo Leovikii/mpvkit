@@ -247,6 +247,7 @@ fn verify_managed_options(executable: &Path, output: &str) -> Result<()> {
         "watch-later-options",
         "watch-later-directory",
         "resume-playback",
+        "idle",
         "keep-open",
         "autocreate-playlist",
         "directory-filter-types",

@@ -12,6 +12,12 @@ use std::{
 mod playback;
 mod uosc;
 
+fn software_vulkan() -> Option<&'static str> {
+    std::env::var_os("MPVKIT_TEST_SOFTWARE_VULKAN")
+        .filter(|value| value == "1")
+        .map(|_| "--gpu-sw=yes")
+}
+
 #[test]
 fn linux_configuration_has_no_windows_runtime_paths() {
     let root = std::env::temp_dir().join(format!("mpvkit-linux-config-{}", deploy::operation_id()));
@@ -28,6 +34,7 @@ fn linux_configuration_has_no_windows_runtime_paths() {
         "osd-fonts-dir=~~/fonts\n",
         "autofit=75%x75%\n",
         "auto-window-resize=no\n",
+        "idle=once\n",
         "autocreate-playlist=filter\n",
         "directory-filter-types=video,audio\n",
         "directory-mode=ignore\n",
@@ -178,6 +185,7 @@ fn arch_wayland_install_playback_and_uninstall() {
     // Match the system desktop entry: no config-dir, wrapper or MPV_HOME override.
     let test_root = platform::default_root().unwrap();
     let mut player = platform::command(Path::new("/usr/bin/mpv"))
+        .args(software_vulkan())
         .env_remove("MPV_HOME")
         .env("HOME", test_root.join("home"))
         .env("XDG_CONFIG_HOME", test_root.join("config"))
@@ -260,6 +268,7 @@ fn arch_wayland_install_playback_and_uninstall() {
     let watch = root.join("watch_later");
     assert!(fs::read_dir(&watch).unwrap().next().is_some());
     let mut reopened = platform::command(Path::new("/usr/bin/mpv"))
+        .args(software_vulkan())
         .env("XDG_CONFIG_HOME", test_root.join("config"))
         .env("HOME", test_root.join("home"))
         .env("XDG_CACHE_HOME", test_root.join("cache"))
@@ -356,7 +365,7 @@ fn verify_render_modes(root: &Path, media: &Path, extended: bool) {
                 setup::prepare_draft(root, settings, false, &preview.fingerprint).unwrap(),
             )
             .unwrap();
-            let args = vec![
+            let mut args = vec![
                 "--config=yes".into(),
                 format!("--config-dir={}", root.display()).into(),
                 "--load-scripts=no".into(),
@@ -371,8 +380,9 @@ fn verify_render_modes(root: &Path, media: &Path, extended: bool) {
                 .into(),
                 "--frames=2".into(),
                 "--audio=no".into(),
-                media.as_os_str().to_owned(),
             ];
+            args.extend(software_vulkan().map(std::ffi::OsString::from));
+            args.push(media.as_os_str().to_owned());
             crate::mpv::capture(Path::new("/usr/bin/mpv"), &args, Duration::from_secs(8)).unwrap();
         }
     }

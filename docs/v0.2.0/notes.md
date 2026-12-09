@@ -6,4 +6,4 @@
 - Get clearer feedback when a preview, core operation or app update fails.
 - Launch MpvKit from the Windows installation completion page. In-app updates restart automatically, and silent installations remain silent.
 
-Available for Windows x64 and Arch Linux / CachyOS x86_64 (KDE Wayland). Existing installations keep their playback configuration. This release keeps preset revision 4.
+Available for Windows x64 and Arch Linux / CachyOS x86_64 (KDE Wayland). Existing installations keep their playback configuration. Reapply the updated preset to make MPV exit at the end of the queue when launched from the desktop.

@@ -58,6 +58,7 @@ pub(super) fn verify(root: &Path, media: &Path) {
     let play = |files: &[&Path], auto_playlist: bool, keep_open: bool| {
         let _ = fs::remove_file(&socket);
         let child = platform::command(Path::new("/usr/bin/mpv"))
+            .args(software_vulkan())
             .env_remove("MPV_HOME")
             .env("HOME", platform::default_root().unwrap().join("home"))
             .env(
@@ -184,7 +185,7 @@ pub(super) fn verify(root: &Path, media: &Path) {
     request(&socket, json!(["keypress", "ESC"]));
     wait(|| get("user-data")["mpv"]["console"]["open"] == false);
     request(&socket, json!(["keypress", "SPACE"]));
-    assert_eq!(get("pause"), false);
+    wait(|| get("pause") == false);
     request(&socket, json!(["set_property", "pause", true]));
     assert_eq!(get("autofit"), "75%x75%");
     assert_eq!(get("auto-window-resize"), false);

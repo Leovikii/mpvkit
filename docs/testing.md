@@ -55,6 +55,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked arch_wayland_install_pl
 node scripts/test-linux-ui.mjs    # 高对比实色另跑 GTK_THEME=HighContrast
 ```
 
+WSLg 可在测试进程中设置 `MPVKIT_TEST_SOFTWARE_VULKAN=1`，并通过 `VK_DRIVER_FILES` 选择本地软件 Vulkan ICD，以验证播放与队列逻辑。实体硬解和 HDR 仍需硬件测试。
+
 - **Arch 本地包与元数据检查**：非 root 运行 `node scripts/release.mjs arch <新输出目录> [executable]`，再跑 `MPVKIT_TEST_PACKAGE=... cargo test ... packaged_metadata_matches_pacman -- --ignored` 与 `bash scripts/test-arch-package.sh <pkg.tar.zst>`；仅 `makepkg` 打包与 `-dd/--noscriptlet` 载荷验收，不代替真实 Polkit 授权与跨版本升级。
 
 ## WSL Arch 发布验收入口
