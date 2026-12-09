@@ -870,7 +870,11 @@ impl DeploymentPlan {
     }
 
     pub(crate) fn guard(&mut self, path: PathBuf, hash: Option<String>) {
-        if !self.guards.iter().any(|(existing, _)| existing == &path) {
+        if !self
+            .guards
+            .iter()
+            .any(|(existing, expected)| existing == &path && expected == &hash)
+        {
             self.guards.push((path, hash));
         }
     }

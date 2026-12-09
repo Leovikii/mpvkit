@@ -101,6 +101,29 @@ fn stale_file_manifest_and_expired_plans_are_rejected() {
 }
 
 #[test]
+fn input_snapshot_rejects_an_edit_during_preparation() {
+    let sandbox = Sandbox::new();
+    let root = sandbox.root();
+    install(&root, "original");
+    let path = root.join("mpv.conf");
+    let input_hash = file_hash(&path).unwrap();
+    fs::write(&path, "user edit").unwrap();
+
+    // This plan already guards the unchanged file using the newer hash.
+    let mut prepared = prepare_update(
+        &root,
+        vec![payload("input.conf", "new keys")],
+        false,
+        BTreeMap::new(),
+    )
+    .unwrap();
+    prepared.guard(path, input_hash);
+    assert_eq!(execute(prepared).unwrap_err().code, "stale_preview");
+    assert_eq!(read(&root, "mpv.conf"), "user edit");
+    assert!(!root.join("input.conf").exists());
+}
+
+#[test]
 fn preset_revision_is_transactional_and_partial_updates_preserve_it() {
     let sandbox = Sandbox::new();
     let root = sandbox.root();

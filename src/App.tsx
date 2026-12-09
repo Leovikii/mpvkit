@@ -10,6 +10,8 @@ import { useAppUpdates } from "./app-updates";
 import { brandTheme } from "./brand";
 import "@mantine/core/styles.css";
 import "./style.css";
+
+type Appearance = Pick<Environment, "dark" | "highContrast"> & { material: boolean };
 const profileKey: Record<string, Key> = { "power-saving": "powerSaving", balanced: "balanced", "high-quality": "highQuality" };
 const desktop = isTauri();
 function Fold({ title, children, opened, onChange }: { title: string; children: ReactNode; opened?: boolean; onChange?: (value: boolean) => void }) {
@@ -77,10 +79,15 @@ export function App() {
       else navigationButton.current?.focus({preventScroll:true});
     }
   }, [preview, busy]);
+  function applyAppearance({dark, highContrast, material}: Appearance) {
+    setEnvironment(previous => previous.dark === dark && previous.highContrast === highContrast
+      ? previous : {...previous, dark, highContrast});
+    setMaterial(material);
+  }
   async function appearance() {
     if (!desktop) return;
     setEnvironment(await invoke<Environment>("desktop_environment"));
-    setMaterial(await invoke<boolean>("apply_appearance"));
+    applyAppearance(await invoke<Appearance>("apply_appearance"));
   }
   async function refresh() {
     const token = ++revision.current;
@@ -116,10 +123,10 @@ export function App() {
       if (desktop && !busyRef.current && Date.now() - lastRefresh.current >= 2000) void refresh().catch(setError);
     };
     window.addEventListener("focus", focus);
-    const timer = window.setInterval(() => { if (desktop) void invoke<boolean>("apply_appearance").then(setMaterial).catch(() => setMaterial(false)); }, 15000);
+    const timer = window.setInterval(() => { if (desktop) void invoke<Appearance>("apply_appearance").then(applyAppearance).catch(() => setMaterial(false)); }, 15000);
     const problem = () => { if(desktop) void invoke("log_problem",{code:"frontend_unhandled",phase:"frontend"}).catch(()=>{}); };
     window.addEventListener("error",problem);window.addEventListener("unhandledrejection",problem);
-    const listening = desktop ? listen<boolean>("appearance-changed", event=>{setMaterial(event.payload);void invoke<Environment>("desktop_environment").then(setEnvironment).catch(()=>{});}) : null;
+    const listening = desktop ? listen<Appearance>("appearance-changed", event=>applyAppearance(event.payload)) : null;
     return () => { window.removeEventListener("focus",focus);window.removeEventListener("error",problem);window.removeEventListener("unhandledrejection",problem); clearInterval(timer); revision.current++; void listening?.then(unlisten=>unlisten()); };
   }, []);
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);

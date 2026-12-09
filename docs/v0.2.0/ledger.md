@@ -1,6 +1,6 @@
 # v0.2.0 台账（基线、缺陷、合规与验收）
 
-更新：2026-12-08。本台账合并原 `rc.1` 发布证据、原 `v0.1.0` 验收/来源台账及本版审计追踪，是 v0.2.0 正式版唯一的进度与验收记录。当前工作树已落实批次 1–3 修复与清理并完成 WSL Arch Linux 验收；版本号仍保持 `0.2.0-rc.1`，`releaseReady` 仍为 `false`。
+更新：2026-12-09。本台账汇总 `rc.1` 发布证据、来源材料和 v0.2.0 正式版验收。已审计 `dev` 提交 `c6a6341`。合规、代码回归及 Windows 隔离系统验收仍待关闭，版本保持 `0.2.0-rc.1`，`releaseReady` 为 `false`。双端 CI 使用[草稿 PR #23](https://github.com/Leovikii/mpvkit/pull/23)。
 
 ---
 
@@ -27,7 +27,7 @@
 | --- | --- | --- | --- | --- |
 | 1 | P0 | Windows 完整卸载路径校验大小写绕过 | `src-tauri/src/removal.rs` | 已修复（补 Windows 大小写单测，待 Windows CI 验证） |
 | 2 | P0 | 自更新未装配置时创建 `.mpvkit/owner.json` | `src-tauri/src/updates.rs`、`app_settings.rs` | 已修复（`lock_target` + 缺配置单测 Linux 通过） |
-| 3 | P0 | 任务弹窗错误警告内“重试”导致空白死弹窗 | `src/App.tsx` | 已修复（已加 `check.mjs` 断言，待浏览器跑） |
+| 3 | P0 | 任务弹窗错误警告内“重试”导致空白死弹窗 | `src/App.tsx` | 已修复（`check.mjs` 的 Edge 无头复验通过） |
 | 4 | P0 | `savedDraft` 初始空串致启动失败时 `dirty` 恒为真 | `src/App.tsx` | 已修复（默认序列化为初值） |
 | 5 | P0 | `--save-playback` 早退截断异步 `startup` 日志线程 | `src-tauri/src/main.rs` | 已修复（日志初始化移至 helper 分派后） |
 | 6 | P0 | Linux `open_directory` 复用 `mpv::capture` 超时误报 | `src-tauri/src/platform/linux_desktop.rs` | 已修复（`Stdio::null()` 直接 `spawn`） |
@@ -43,9 +43,21 @@
 | 16 | P2 | 弹窗错误缺 `role="alert"`、核对 `Menu` 回焦与 `logsAvailable` | `src/App.tsx` | 已修复（已加 `role="alert"`、核对 `core-menu.md`、同步 `logsAvailable`） |
 | 17 | P1 | 许可说明过时（`input.conf menus`）及 `releaseReady=false` 裁定 | `components.rs`、`resources/catalog*.json`、`source-materials*.json`、`collect-app-notices.mjs` | 过时文案已同步（归属清单已重新生成并 `--check` 通过）；`releaseReady` 待正式版前裁定 |
 | 18 | P2 | 前端 `notice`/`readOnly` 死代码、5 个废 i18n 键；`mpv.svg` 删除 | `src/App.tsx`、`src/i18n.ts`、`src/assets/mpv.svg` | 已清理（`mpv.svg` 及死状态/废键均已删除） |
-| 19 | P2 | Rust 死命令/死字段/历史宏/`windows-sys` 未使用 feature | `commands.rs`、`error.rs`、`config.rs`、`portable.rs`、`Cargo.toml` 等 | 已清理（宏/死命令/`#[cfg(test)]` 收口、`windows-sys` feature 精简） |
+| 19 | P2 | Rust 死命令/死字段/历史宏/`windows-sys` 未使用 feature | `commands.rs`、`error.rs`、`config.rs`、`portable.rs`、`Cargo.toml` 等 | 两个组件辅助函数已限定在 Linux 测试中，待 Windows CI 复验 |
 | 20 | P2 | 4 个旧核心许可文件清理；Lua 魔法索引与过期文本同步 | `resources/licenses/*`、`mpvkit.lua`、`PKGBUILD`、`preview.jsx`、`ui-guidelines.md` | 已清理（4 旧许可已删；Lua/`PKGBUILD`/`preview.jsx` 已同步；`mpvkit.lua` 真机策略测试通过） |
-| 21 | 测试 | 补齐 #1/#2/#7/#15 及前端弹窗/初始 `dirty` 自动化回归 | Rust 单测、`scripts/frontend.test.mjs`、`docs/preview/check.mjs` | 已补充（Linux Rust 68 项与前端 2 项通过；Windows 单测及 `check.mjs` 待对应环境执行） |
+| 21 | 测试 | 补齐 #1/#2/#7/#15 及前端弹窗/初始 `dirty` 自动化回归 | Rust 单测、`scripts/frontend.test.mjs`、`docs/preview/check.mjs` | 已补充（Linux Rust 68 项、前端 2 项及 Edge 离线预览通过；Windows Rust 单测因 Clippy 失败未执行） |
+
+### 2026-12-09 补充审计
+
+| 级别 | 发现 | 修复与复验 |
+| --- | --- | --- |
+| 发布阻塞 | Windows 测试目标编译 `components::prepare_install` / `prepare_selected`，但只在 Linux 原生测试中调用。Clippy 将 `dead_code` 视为错误，Windows 单测未执行。[组件函数](../../src-tauri/src/components.rs) · [Windows CI 日志](https://github.com/Leovikii/mpvkit/actions/runs/48253970628/job/148131289510) | 将两个函数限定在 Linux 测试目标。复跑双端 PR CI。 |
+| P1 | 播放器菜单保存读取 `mpv.conf` 生成新内容后，`prepare_update` 才为该文件读取变更前摘要。如果编辑器在两次读取之间完成保存，执行会接受后一次摘要并写入根据旧内容生成的配置，覆盖刚保存的手工改动。[生成与准备](../../src-tauri/src/config/portable.rs) · [摘要与提交](../../src-tauri/src/deploy.rs) | 对生成载荷使用的原始内容同步取摘要，并保留到持锁复核。增加一项在生成与准备之间改写配置的回归。 |
+| P1 | 应用持续聚焦时，系统深浅色改变但材质状态保持相同（例如无模糊的 Wayland 会话），后端会调整原生背景，前端轮询只更新材质布尔值，Mantine 仍使用旧主题，直至焦点刷新。[前端轮询](../../src/App.tsx) · [Linux 外观](../../src-tauri/src/platform/linux_appearance.rs) · [Windows 外观](../../src-tauri/src/platform/appearance.rs) | 在外观通知中包含变化的主题/高对比状态。验收持续聚焦、材质不变时的系统主题切换。 |
+
+本轮实际复验 `c6a6341`：Windows 前端构建、Edge 离线预览（双语、窄窗、200% 字号、动效、弹窗重试）、20 项 Node 测试及 `verify-release.mjs gate` 通过。逐字节核对 WSL Arch 源码与构建配置后一并通过前端构建、双端应用依赖许可清单（331/587、410/717）、Rust fmt/Clippy、68 项 Rust 测试（5 项默认忽略）、两项 MPV Lua 策略、桌面入口、Wayland 单实例与现存本版包的元数据、隔离安装/重装/卸载。该包仍为 `0.2.0rc1-1`，`namcap` 仅报告已知警告。本机 Node 版本与项目固定版本存在差异。PR CI 的固定版本前端与 Arch 检查通过，Windows Clippy 失败，汇总 CI 失败。[本轮 CI](https://github.com/Leovikii/mpvkit/actions/runs/48253970628)
+
+补充审计的三项代码问题已修复。部署事务保留生成前的配置摘要，与较新摘要冲突时拒绝写入。外观通知和轮询返回深浅色、高对比和材质状态，前端更新主题无需重复查询语言。WSL Arch fmt、Clippy 和 69 项 Rust 测试通过（5 项默认忽略），Edge 离线预览复验同材质下原生通知与轮询的主题切换。Windows Clippy 待修复提交的 PR CI 复验。
 
 ---
 
@@ -73,6 +85,7 @@
 4. **`releaseReady=false` 未关闭合规缺口**：
    - `uosc_textures.ttf` 来源历史已核对，但完整逐字形许可映射尚未完成。
    - `uosc` Go 辅助程序（`ziggy`）已保留 Go 1.23.1 LICENSE/PATENTS、三模块许可与源码选段，但完整链接适用与可重建性审阅尚未完成。
+   - 本轮复核固定上游源码树，其中有 19 个 SVG、字体工程和通用 LGPL-2.1 文件。历史 Windows helper 离线重建的内嵌构建信息匹配，产物大小和摘要不同。这两类证据均已有记录，仍需维护者裁定。发布脚本的 `gate` 检查应用依赖清单的 `missingMaterials`，这两项 uosc 复核须另行关闭。[固定上游源码树](https://github.com/tomasklaen/uosc/tree/d124c2c930d69446448022851373e00ae592390d/src/textures) · [历史 helper 重建](https://github.com/Leovikii/mpvkit/blob/5c03d9e928a8a592621d43043d2ebc11091004c8/docs/v0.1.0/evidence/2026-10-20-uosc-rebuild.md)
 5. **随仓保留的机器核验依据（脚本硬编码引用，不得删除）**：
    - [go-notice-excerpts.json](../v0.1.0/evidence/2026-10-20-go-notice-excerpts.json)、[scroll-bar-license.json](../v0.1.0/evidence/2026-10-20-scroll-bar-license.json)、[uosc-go-toolchain.json](../v0.1.0/evidence/2026-10-20-uosc-go-toolchain.json)、[uosc-source-archives.json](../v0.1.0/evidence/2026-10-20-uosc-source-archives.json)。
 
@@ -80,8 +93,7 @@
 
 ## 五、当前未检查范围
 
-- Windows 侧 Rust 编译、Clippy 与 `#[cfg(target_os = "windows")]` 单元测试（含 `#1` 大小写路径与 `#15` 提示文案拆分等）：本机无 Windows MSVC/Rust 工具链，待 PR CI `windows-2022` 或本机安装后验证。
+- Windows Clippy 失败后，CI 未运行 Windows 单元测试。本机未配置 Windows MSVC/Rust 工具链。
 - Windows 原生 E2E 套件（`native-v016.test.mjs`、`test-windows-installer.mjs`）及隔离系统下签名 NSIS 安装/升级/自更新验收。
-- `node docs/preview/check.mjs` Playwright 无头浏览器断言（本机无 Windows `node_modules` 且 WSL 无浏览器，已验证 `preview.html` 构建成功，待浏览器环境执行）。
-- `scripts/verify-scroll-bar-license.test.py` 依赖未入库的 `.local/source-research/scroll-bar-mapping/2.3.7.tgz`，未在无本地研究包环境下运行。
+- 本轮通过 uosc 来源校验、helper 重建脚本和 Go 声明的 11 项单测，并用固定 Go 源码复核随仓声明 47 项。npm 当前返回的 `2.3.8.json` 为 2908 字节，已核对包名、版本与 tarball 的 SHA-512 完整性后录入新元数据摘要。包 tarball、两份源归档和许可原文摘要保持一致，滚动条许可 5 项测试通过。[滚动条许可固定证据](../v0.1.0/evidence/2026-10-20-scroll-bar-license.json)
 - 仍未逐行审阅 Rust 各子测试模块与 Windows 原生测试脚本全部源码实现；`#10` 按需 CSS 拆分因无视觉 E2E 回归环境暂未启用。

@@ -7,6 +7,7 @@ const output=fileURLToPath(new URL('../../.local/ui-preview/',import.meta.url));
 const browser=await chromium.launch({...(process.env.MPVKIT_BROWSER?{executablePath:process.env.MPVKIT_BROWSER}:{channel:'msedge'}),headless:true});
 try {
  const page=await browser.newPage({viewport:{width:560,height:760},reducedMotion:'reduce'});
+ await page.clock.install();
  page.setDefaultTimeout(15000);
  const errors=[],requests=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
@@ -29,6 +30,11 @@ try {
   return Math.abs(control.getBoundingClientRect().right-edge)<2;
  })),'row controls must share the right edge, including wrapped rows');
  await page.locator('main[aria-busy=false]').waitFor();
+ await page.evaluate(()=>__preview.setAppearance(true,true));
+ await page.locator('html[data-mantine-color-scheme=dark]').waitFor();
+ await page.evaluate(()=>__preview.setAppearance(false,false));
+ await page.clock.fastForward(15000);
+ await page.locator('html[data-mantine-color-scheme=light]').waitFor();
  assert.equal(await page.getByLabel('HDR 输出',{exact:true}).count(),0);assert.equal(await page.getByLabel('自动连播',{exact:true}).count(),0);assert.equal(await page.getByLabel('全部播放结束后',{exact:true}).count(),0);
  assert.equal(await page.locator('.sidebar').count(),0);assert(await page.getByLabel('画质',{exact:true}).isEnabled());
  await page.getByLabel('画质',{exact:true}).selectOption('high-quality');

@@ -1,10 +1,7 @@
+use super::Appearance;
 use gtk::{glib, prelude::*};
-use std::{
-    cell::RefCell,
-    sync::atomic::{AtomicU8, Ordering},
-    time::Duration,
-};
-use tauri::{Emitter, Manager};
+use std::{cell::RefCell, time::Duration};
+use tauri::Manager;
 
 #[path = "blur.rs"]
 mod blur;
@@ -12,7 +9,6 @@ mod blur;
 thread_local! {
     static BLUR: RefCell<Option<blur::Blur>> = const { RefCell::new(None) };
 }
-static LAST_MATERIAL: AtomicU8 = AtomicU8::new(0);
 
 pub fn initialize(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     let native = window.gtk_window()?;
@@ -57,7 +53,7 @@ pub fn initialize(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
-pub fn apply(window: &tauri::WebviewWindow) -> bool {
+pub fn apply(window: &tauri::WebviewWindow) -> Appearance {
     let (system_dark, high_contrast) = super::desktop::theme_state();
     let settings = super::default_root()
         .and_then(|root| crate::app_settings::read(&root))
@@ -104,11 +100,12 @@ pub fn apply(window: &tauri::WebviewWindow) -> bool {
     // WebviewWindow also clears GTK's background; only WebKit should be transparent.
     let webview: &tauri::Webview = window.as_ref();
     let _ = webview.set_background_color(Some(color));
-    let encoded = if material { 2 } else { 1 };
-    if LAST_MATERIAL.swap(encoded, Ordering::Relaxed) != encoded {
-        let _ = window.emit("appearance-changed", material);
+    Appearance {
+        dark: system_dark,
+        high_contrast,
+        material,
     }
-    material
+    .report(window)
 }
 
 fn replace_provider(context: &gtk::StyleContext, provider: &gtk::CssProvider) {

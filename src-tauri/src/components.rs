@@ -406,7 +406,7 @@ pub(crate) fn required_paths(id: &str) -> &'static [&'static str] {
 #[cfg(test)]
 mod tests;
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 pub fn prepare_install(
     root: &std::path::Path,
     replace_existing: bool,
@@ -420,8 +420,8 @@ pub fn prepare_install(
     prepare_selected(root, &ids, replace_existing, cancel, progress)
 }
 
-#[cfg(test)]
-pub fn prepare_selected(
+#[cfg(all(test, target_os = "linux"))]
+fn prepare_selected(
     root: &std::path::Path,
     ids: &[String],
     replace_existing: bool,

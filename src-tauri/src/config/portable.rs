@@ -425,15 +425,22 @@ fn prepare_portable_mode(
 ) -> Result<deploy::DeploymentPlan> {
     crate::setup::require_components(root)?;
     settings.validate()?;
+    let player = player_path(root)?;
+    // Keep the input snapshot even if preparation later observes different bytes.
+    let guards = PREVIEW_FILES
+        .into_iter()
+        .chain([".mpvkit/settings.json", ".mpvkit/install.json"])
+        .map(|name| root.join(name))
+        .chain(std::iter::once(player.clone()))
+        .map(|path| {
+            let hash = deploy::file_hash(&path)?;
+            Ok((path, hash))
+        })
+        .collect::<Result<Vec<_>>>()?;
     let m = deploy::status(root)?
         .manifest
         .ok_or_else(|| error("not_installed", "请先安装播放器。"))?;
-    let mut watched = vec![player_path(root)?];
-    let hashes = watched
-        .iter()
-        .map(|p| deploy::file_hash(p))
-        .collect::<Result<Vec<_>>>()?;
-    let files = generate_inner(root, &player_path(root)?, &settings, replace, reset, None)?;
+    let files = generate_inner(root, &player, &settings, replace, reset, None)?;
     for p in &files {
         if !replace
             && !m.files.iter().any(|f| f.path == p.path)
@@ -446,7 +453,7 @@ fn prepare_portable_mode(
         }
     }
     let mut plan = deploy::prepare_update(root, files, true, m.components)?;
-    for (path, hash) in watched.drain(..).zip(hashes) {
+    for (path, hash) in guards {
         plan.guard(path, hash);
     }
     Ok(plan)

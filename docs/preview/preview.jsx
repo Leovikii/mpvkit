@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { MantineProvider, Group, NativeSelect, Text } from '@mantine/core';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
+import { emit } from '@tauri-apps/api/event';
 import { defaultSettings, defaultAppSettings } from '../../src/types';
 import { sampleFiles } from './sample-config';
 import pkg from '../../package.json';
@@ -14,6 +15,7 @@ const clone = value => structuredClone(value);
 const files = (settings,language=configured?installedLanguage:preferences.language) => sampleFiles({...settings,quality:settings.profile,language});
 const pause = () => new Promise(resolve=>setTimeout(resolve,180));
 let preferences, settings, installedLanguage, installed, configured, core, scenario, pending, cancelled, modified, fileTime, presetStatus;
+let appearance = {dark:false,highContrast:false,material:false};
 const counts = {prepare:0,downloads:0,confirm:0,writes:0,coreLaunches:0,corePreviews:0,removalPreviews:0};
 function reset(value) {
   scenario=value; presetStatus=value==='preset-update'?'outdated':value==='preset-unapplied'?'unknown':null; pending=null; cancelled=false; modified=value==='conflict';
@@ -39,8 +41,8 @@ mockIPC(async (command,args={})=>{
   if(command==='setup_status')return clone(report());
   if(command==='read_app_settings')return clone(preferences);
   if(command==='save_app_settings'){preferences=clone(args.settings);return clone(preferences);}
-  if(command==='desktop_environment')return {languages:['zh-CN'],dark:false,highContrast:false,materialAllowed:false};
-  if(command==='apply_appearance')return false;
+  if(command==='desktop_environment')return {languages:['zh-CN'],dark:appearance.dark,highContrast:appearance.highContrast,materialAllowed:false};
+  if(command==='apply_appearance')return clone(appearance);
   if(command==='app_information')return {version:pkg.version,license:'GPL-3.0-or-later',repository:'https://github.com/Leovikii/mpvkit',platform:linux?'linux':'windows'};
   if(command==='component_sources')return assets;
   if(command==='read_settings')return clone(settings);
@@ -110,7 +112,7 @@ mockIPC(async (command,args={})=>{
   if(command==='discard_app_update'||command.startsWith('open_'))return;
   throw Error('Unexpected preview command: '+command);
 },{shouldMockEvents:true});
-window.__preview={counts,report,completeCore(action){core=action!=='uninstall';window.dispatchEvent(new Event('focus'));},stale:false,partial:false,coreFailure:false,cleanupFailure:false};
+window.__preview={counts,report,completeCore(action){core=action!=='uninstall';window.dispatchEvent(new Event('focus'));},setAppearance(dark,notify){appearance={...appearance,dark};if(notify)return emit('appearance-changed',clone(appearance));},stale:false,partial:false,coreFailure:false,cleanupFailure:false};
 const {App}=await import('../../src/App');
 function Preview(){
   const [value,setValue]=useState('fresh');const [revision,setRevision]=useState(0);

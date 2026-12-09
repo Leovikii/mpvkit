@@ -1,6 +1,6 @@
 # v0.2.0 正式版开发方案
 
-更新：2026-12-08。当前已进入 **v0.2.0 正式版**开发阶段；代码与公开预发布基线版本仍保持 `v0.2.0-rc.1`（标签 `c0a43f1` / `dev` `5c03d9e`，预设修订 4）。批次 1–3、`#17` 过时文案同步与 `#21` 回归测试已在工作树落实，WSL Arch Linux 验收已通过；批次 4 的 `releaseReady` 裁定、Windows CI/隔离系统验收与升版发布待后续授权执行，不移动既有标签。进度、审计缺陷状态与实测边界统一记入[台账](ledger.md)。
+更新：2026-12-09。批次 1–3、`#17` 的文案同步与 `#21` 的回归测试已进入 `dev`（`c6a6341`）。源码版本仍为 `0.2.0-rc.1`，公开预发布标签为 `c0a43f1`，预设修订为 4。正式版审计发现 Windows CI 失败和两项运行时回归，来源合规和 Windows 隔离系统验收仍待关闭。验收结果及发布状态见[台账](ledger.md)。
 
 ## 阶段目标与假设
 
@@ -38,7 +38,7 @@
 ### 批次 3：P2 死代码清理与静态文本同步
 
 - **已完成清理（本轮文档整理同步删除，全仓 0 引用）**：`src/assets/mpv.svg`（及空目录）、`resources/licenses/ffmpeg-GPL-3.txt`、`mpv-Copyright.txt`、`mpv-GPL-2.txt`、`mpv-LGPL-2.1.txt`。
-- **待清理代码（#18–#20）**：
+- **已清理代码（#18–#20）**：
   - 前端：`App.tsx` 删除未赋值的 `notice` state、不可达 `prepareSettings(readOnly = true)` 与 `{kind: "configuration", readOnly}` 分支，`request` ref 改局部变量；`i18n.ts` 删除 5 个 0 调用键（`previewConfig`、`status`、`playback`、`maintenance`、`download`）。
   - Rust：删除 `commands::deployment_status`、`AppError.retryable`、`config::relative!` 宏与 `component_path`、`config/portable.rs:L296, L314-320` 重复读与死分支；将仅测试调用的 `components::prepare_install`/`prepare_selected` 与 `deploy::prepare_uninstall` 收口为 `#[cfg(test)]`，收敛 `main.rs` 多余 `pub mod`；清理 `Cargo.toml` 4 个未使用 `windows-sys` feature（`LibraryLoader`、`Security`、`Security_Authorization`、`Threading`）并显式声明 `Win32_UI_Controls`。
   - Lua 与模板：`resources/scripts/mpvkit.lua:L132-133` 将 `items[13]`/`items[19]` 脆弱索引改为项内直接声明 `separator = true`；同步 `packaging/arch/PKGBUILD` `pkgver` 与 `docs/preview/preview.jsx` 模拟版本。
@@ -58,5 +58,5 @@
 ## 后续 agent 接手
 
 1. 先读本方案、[台账](ledger.md)、[当前基线](../current.md)与[开发规范](../../AGENTS.md)，检查 `git status`。
-2. 保持所有已发布标签（含 `c0a43f1`）不变，按批次 1 → 4 顺序执行，跨批次或涉及版本/合规/发布前确认授权。
+2. 按[台账](ledger.md)关闭新发现的代码回归和剩余验收项。全部通过后升版，经 PR 合并至 `main` 并核验公开资产。保留所有已发布标签（含 `c0a43f1`）。
 3. 每批实施后直接在[台账](ledger.md)更新状态、验证命令与实测边界，不再新增零散文档。

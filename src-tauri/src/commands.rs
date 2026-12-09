@@ -348,7 +348,7 @@ pub fn desktop_environment() -> platform::desktop::Environment {
     platform::desktop::environment()
 }
 #[tauri::command]
-pub fn apply_appearance(window: tauri::WebviewWindow) -> Result<bool> {
+pub fn apply_appearance(window: tauri::WebviewWindow) -> Result<platform::Appearance> {
     Ok(platform::appearance::apply(&window))
 }
 #[tauri::command]
