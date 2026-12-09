@@ -1,9 +1,11 @@
-// 只读核对固定uosc Windows辅助程序；不执行二进制、不支持任意Go可执行文件。
+// 只读核对固定 uosc 辅助程序的构建信息。
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-if (process.argv.length !== 3) throw new Error("用法：node scripts/inspect-uosc-buildinfo.mjs <已校验uosc ZIP中的ziggy-windows.exe>");
-const expected = JSON.parse(fs.readFileSync(new URL("../resources/source-materials.json", import.meta.url))).uoscHelper;
+if (process.argv.length !== 3 && !(process.argv.length === 4 && process.argv[3] === "--linux"))
+  throw new Error("用法：node scripts/inspect-uosc-buildinfo.mjs <固定 ziggy 文件> [--linux]");
+const suffix = process.argv[3] === "--linux" ? "-linux" : "";
+const expected = JSON.parse(fs.readFileSync(new URL(`../resources/source-materials${suffix}.json`, import.meta.url))).uoscHelper;
 const bytes = fs.readFileSync(process.argv[2]);
 assert.equal(bytes.length, expected.size);
 assert.equal(createHash("sha256").update(bytes).digest("hex"), expected.sha256, "固定辅助程序摘要不匹配");

@@ -162,6 +162,9 @@ if (candidateMode) {
   }
   await wait(()=>appProcesses().length===0,'installed process exits');
  };
+ const removed=()=>!fs.existsSync(executable)&&!fs.existsSync(uninstall)&&
+  execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+   "Test-Path -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MpvKit'"],{encoding:'utf8'}).trim()==='False';
  assert(!fs.existsSync(installRoot),'candidate tests need a clean hosted runner');
  assert(fs.existsSync(candidate+'.sig'),'updater signature is required');
  execFileSync('curl.exe',['--fail','--silent','--show-error','--location','--max-time','90','--output',previous,
@@ -181,7 +184,7 @@ if (candidateMode) {
   assert.equal(fingerprint(executable),expected);
   assert.deepEqual(appProcesses(),[]);
   await finish(start(uninstall,['/S']),'first uninstall');
-  await wait(()=>!fs.existsSync(executable),'first uninstall removes executable',30000);
+  await wait(removed,'first uninstall removes files and registration',30000);
   await finish(start(previous,['/S']),'install previous release');
   assert.notEqual(fingerprint(executable),expected);
   const old=start(executable);
@@ -194,6 +197,6 @@ if (candidateMode) {
   if(fresh.exitCode===null&&fresh.signalCode===null)fresh.kill();
   await stopApp();
   if(fs.existsSync(uninstall))await finish(start(uninstall,['/S']),'candidate uninstall');
-  await wait(()=>!fs.existsSync(executable),'candidate uninstall removes executable',30000);
+  await wait(removed,'candidate uninstall removes files and registration',30000);
  }
 }

@@ -128,6 +128,6 @@
     "sha256": "73895907d964efb6a1a2d5e76814833b0e310627ab4b791aaeeaea4b9163109f",
     "archive": "uosc 5.13.0 fixed ZIP",
     "modified": false,
-    "buildInfo": "Go1.23.1, GOOS=linux, GOARCH=amd64; clipboard/browser/x/sys versions match preserved notices; full source applicability review incomplete"
+    "buildInfo": "Go1.23.1, GOOS=linux, GOARCH=amd64; embedded clipboard/browser versions match preserved notices; full source applicability review incomplete"
   }
 }

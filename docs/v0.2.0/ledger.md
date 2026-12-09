@@ -1,6 +1,6 @@
 # v0.2.0 台账（基线、缺陷、合规与验收）
 
-更新：2026-12-09。本台账汇总 `rc.1` 发布证据、来源材料和 v0.2.0 正式版验收。已审计 `dev` 提交 `c6a6341`。合规、代码回归及 Windows 隔离系统验收仍待关闭，版本保持 `0.2.0-rc.1`，`releaseReady` 为 `false`。双端 CI 使用[草稿 PR #23](https://github.com/Leovikii/mpvkit/pull/23)。
+更新：2026-12-09。正式版候选为 `dev` 的 `2c002d6`（`0.2.0`，预设修订 5）。公开版本仍为 `0.2.0-rc.1`。Windows 隔离安装和 uosc 合规仍待关闭，`releaseReady=false`。[草稿 PR #23](https://github.com/Leovikii/mpvkit/pull/23)
 
 ---
 
@@ -57,7 +57,13 @@
 
 本轮实际复验 `c6a6341`：Windows 前端构建、Edge 离线预览（双语、窄窗、200% 字号、动效、弹窗重试）、20 项 Node 测试及 `verify-release.mjs gate` 通过。逐字节核对 WSL Arch 源码与构建配置后一并通过前端构建、双端应用依赖许可清单（331/587、410/717）、Rust fmt/Clippy、68 项 Rust 测试（5 项默认忽略）、两项 MPV Lua 策略、桌面入口、Wayland 单实例与现存本版包的元数据、隔离安装/重装/卸载。该包仍为 `0.2.0rc1-1`，`namcap` 仅报告已知警告。本机 Node 版本与项目固定版本存在差异。PR CI 的固定版本前端与 Arch 检查通过，Windows Clippy 失败，汇总 CI 失败。[本轮 CI](https://github.com/Leovikii/mpvkit/actions/runs/48253970628)
 
-补充审计的三项代码问题已修复。部署事务保留生成前的配置摘要，与较新摘要冲突时拒绝写入。外观通知和轮询返回深浅色、高对比和材质状态，前端更新主题无需重复查询语言。WSL Arch fmt、Clippy 和 69 项 Rust 测试通过（5 项默认忽略），Edge 离线预览复验同材质下原生通知与轮询的主题切换。Windows Clippy 待修复提交的 PR CI 复验。
+补充审计的三项代码问题已修复。部署事务保留生成前的配置摘要，与较新摘要冲突时拒绝写入。外观通知和轮询返回深浅色、高对比和材质状态。WSL Arch fmt、Clippy 和 69 项 Rust 测试通过（5 项默认忽略），Edge 离线预览复验同材质下原生通知与轮询的主题切换。Windows Clippy/Rust 已在 `fc2366d` 通过，首轮 NSIS 探针因 runner 默认语言假设失败，已明确以简体中文和英文参数复验。[CI](https://github.com/Leovikii/mpvkit/actions/runs/48256860157)
+
+正式版 `0.2.0` 在 WSL Arch 通过 21 项 Node 测试、69 项 Rust 测试、两项 Lua 策略、Wayland 单实例、包元数据及 `namcap`。补测发现 MPV 原生 `pseudo-gui` 默认 `idle=yes` 阻止队列结束时退出，已改用 `idle=once` 并将预设升为修订 5。修订 5 的 WSL fmt、Clippy 和 69 项 Rust 单测通过。使用 Arch 软件 Vulkan 驱动的 Wayland 原生回归通过，覆盖实际播放、队列结束、字幕、uosc、thumbfast、续播和卸载。重新构建修订 5 的 Arch 包并复跑真实 `pacman -U` 首装、归属核对（23 个文件齐全）、重装及卸载，全部通过。[修订 5 PR CI](https://github.com/Leovikii/mpvkit/actions/runs/48259668596)
+
+WSLg 软件 Vulkan 扩展矩阵通过。横向和纵向各用一份 MPV 原生参考测量窗口边界，覆盖横屏、竖屏、超宽、4K、早期改尺寸与切集，以及 3 种画质 × 3 种 HDR 选项的软件渲染路径。显式 HTTPS 验收通过，程序下载并验证 uosc、thumbfast 与文楷字体固定字节。
+
+Windows CI 的 Clippy、Rust 单测与七场景 NSIS 页面探针通过。一次性密钥包完成普通首装、完成页启动和同版静默重装。测试卸载后立即安装 rc.1 时，旧安装器退出码为 2。已修正测试，在重装前同时等待主程序、卸载器和卸载注册项全部清除，升级与重启仍待 CI 复验。[Windows 作业日志](https://github.com/Leovikii/mpvkit/actions/runs/48259668596/job/148150539690)
 
 ---
 
@@ -85,7 +91,8 @@
 4. **`releaseReady=false` 未关闭合规缺口**：
    - `uosc_textures.ttf` 来源历史已核对，但完整逐字形许可映射尚未完成。
    - `uosc` Go 辅助程序（`ziggy`）已保留 Go 1.23.1 LICENSE/PATENTS、三模块许可与源码选段，但完整链接适用与可重建性审阅尚未完成。
-   - 本轮复核固定上游源码树，其中有 19 个 SVG、字体工程和通用 LGPL-2.1 文件。历史 Windows helper 离线重建的内嵌构建信息匹配，产物大小和摘要不同。这两类证据均已有记录，仍需维护者裁定。发布脚本的 `gate` 检查应用依赖清单的 `missingMaterials`，这两项 uosc 复核须另行关闭。[固定上游源码树](https://github.com/tomasklaen/uosc/tree/d124c2c930d69446448022851373e00ae592390d/src/textures) · [历史 helper 重建](https://github.com/Leovikii/mpvkit/blob/5c03d9e928a8a592621d43043d2ebc11091004c8/docs/v0.1.0/evidence/2026-10-20-uosc-rebuild.md)
+   - 本轮实际验证五份固定上游源归档、Go 模块 h1、随仓许可原文和发布 ZIP 中 Windows helper 的构建信息。发布 TTF 与固定源码 blob 逐字节一致。19 个 SVG 由维护者与对齐修复贡献者提交，字体和生成工程没有单列字形许可字段，工程未含最终对齐改动。历史 Windows helper 离线重建的内嵌构建信息匹配，产物大小和摘要不同。发布脚本的 `gate` 检查应用依赖清单的 `missingMaterials`，上述两项仍需维护者裁定。[固定上游源码树](https://github.com/tomasklaen/uosc/tree/d124c2c930d69446448022851373e00ae592390d/src/textures) · [历史 helper 重建](https://github.com/Leovikii/mpvkit/blob/5c03d9e928a8a592621d43043d2ebc11091004c8/docs/v0.1.0/evidence/2026-10-20-uosc-rebuild.md)
+   - 使用经官方 SHA-256 核对的 Go 1.23.1 Linux SDK，关闭 Go 在线拉取后离线重建 Windows 和 Linux helper。实际选中源码分别有 951 和 995 份与固定归档一致，两个目标各有一份 SDK 自带的生成文件。构建信息、函数名与偏移/大小、标准化源码路径对应一致。Windows 核对 5902 个函数和 583 条路径，Linux 核对 5971 个函数和 620 条路径。两端重建完整摘要仍不同，Linux 代码段也存在字节差异。已从 Linux 材料清单移除未出现在其构建信息中的 `golang.org/x/sys`，现有随附版权原文保留。已核对程序从固定上游直取 uosc ZIP，MpvKit 安装包不携带或镜像字体与 helper。[Go 官方 SDK](https://go.dev/dl/?mode=json&include=all) · [Linux 构建信息](../../resources/source-materials-linux.json)
 5. **随仓保留的机器核验依据（脚本硬编码引用，不得删除）**：
    - [go-notice-excerpts.json](../v0.1.0/evidence/2026-10-20-go-notice-excerpts.json)、[scroll-bar-license.json](../v0.1.0/evidence/2026-10-20-scroll-bar-license.json)、[uosc-go-toolchain.json](../v0.1.0/evidence/2026-10-20-uosc-go-toolchain.json)、[uosc-source-archives.json](../v0.1.0/evidence/2026-10-20-uosc-source-archives.json)。
 
@@ -93,7 +100,7 @@
 
 ## 五、当前未检查范围
 
-- Windows Clippy 失败后，CI 未运行 Windows 单元测试。本机未配置 Windows MSVC/Rust 工具链。
+- Windows Clippy 与单测已在 `fc2366d` 通过，修订 5 以 PR CI 为准。本机未配置 Windows MSVC/Rust 工具链。
 - Windows 原生 E2E 套件（`native-v016.test.mjs`、`test-windows-installer.mjs`）及隔离系统下签名 NSIS 安装/升级/自更新验收。
 - 本轮通过 uosc 来源校验、helper 重建脚本和 Go 声明的 11 项单测，并用固定 Go 源码复核随仓声明 47 项。npm 当前返回的 `2.3.8.json` 为 2908 字节，已核对包名、版本与 tarball 的 SHA-512 完整性后录入新元数据摘要。包 tarball、两份源归档和许可原文摘要保持一致，滚动条许可 5 项测试通过。[滚动条许可固定证据](../v0.1.0/evidence/2026-10-20-scroll-bar-license.json)
 - 仍未逐行审阅 Rust 各子测试模块与 Windows 原生测试脚本全部源码实现；`#10` 按需 CSS 拆分因无视觉 E2E 回归环境暂未启用。
