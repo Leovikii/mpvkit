@@ -1,6 +1,20 @@
 # v0.2.0 台账（基线、缺陷、合规与验收）
 
-更新：2026-12-09。正式版候选为 `0.2.0`，预设修订 5。`bba46c7` 已通过双端 CI 与 Windows 隔离安装验收，更新 thumbfast 后复跑 PR 检查，生产签名包由正式发布流程复验。公开版本仍为 `0.2.0-rc.1`。[PR #23](https://github.com/Leovikii/mpvkit/pull/23)
+更新：2026-12-09。正式版 `v0.2.0` 已发布，预设修订 5。发布标签指向 `main` 合并提交 `fb7079f`，公开资产与双端生产签名已复验。[PR #23](https://github.com/Leovikii/mpvkit/pull/23) · [正式版](https://github.com/Leovikii/mpvkit/releases/tag/v0.2.0)
+
+## v0.2.0 正式版发布证据
+
+- `909813e` 的 PR CI 通过。`main` 合并后运行 Release，Windows 62 项 Rust 测试、七项 NSIS 页面探针、生产签名包首装、重装、rc.1 跨版本升级、重启与卸载通过。Arch 69 项 Rust 测试、包元数据和隔离 Pacman 安装、重装与卸载通过。[PR CI](https://github.com/Leovikii/mpvkit/actions/runs/48271688666) · [Release](https://github.com/Leovikii/mpvkit/actions/runs/48272712145)
+- 2026-12-09 17:51（香港时间）公开发布。匿名 GitHub API 返回最新稳定版 `v0.2.0`，`draft=false`、`prerelease=false`。六个公开下载的大小和 SHA-256 与 GitHub 摘要一致，`latest.json` 与 `SHA256SUMS` 通过仓库校验。Windows 与 Arch 安装资产均通过独立 Minisign 验签，`v0.2.0-rc.1` 仍指向 `c0a43f1`。
+
+| 公开资产 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `latest.json` | 2147 | `aee4dfb92035f62badc1860a6192070fbbf1a628b1b2566239a668d32eb3dea4` |
+| `MpvKit_0.2.0_x64-setup.exe` | 4155442 | `17c22fdfab547b43c412892a59451c416707e50bb5ad277433c1e1a622c4bc9e` |
+| `MpvKit_0.2.0_x64-setup.exe.sig` | 436 | `b553161658b8e1ccf7e7a751757cdc889d2b083d970dd9d8abdd3562a6202cef` |
+| `mpvkit-bin-0.2.0-1-x86_64.pkg.tar.zst` | 7005747 | `7b10f9606d649f38beca35ede02f3d95aac85c237c91ff3508e1f87cfb3cf437` |
+| `mpvkit-bin-0.2.0-1-x86_64.pkg.tar.zst.tauri.sig` | 432 | `a0ba9dd86a8421db4662274dc0098636e1a23ec35fc9a9f5dc50d878f42dbc35` |
+| `SHA256SUMS` | 486 | `1a91a46e71fefd446fdb1fc07cc359b92d4d1d9cdfb1a6fb1c13df01beaba9e1` |
 
 ---
 
@@ -79,7 +93,7 @@ Windows CI 的 Clippy、Rust 单测与七场景 NSIS 页面探针通过。一次
 | --- | --- | --- |
 | WSL Arch Linux 验收 | `/tmp/mpvkit-wsl` 下已完成 `pnpm build`（`tsc`+`vite`）、`pnpm test:frontend`（2 passed）、`release.test.mjs`（17 passed）、`ci-changes.test.mjs`（1 passed）、`verify-release.mjs gate`、`collect-app-notices.mjs --check`（双端 331/587、410/717）、`cargo fmt --check`、`cargo clippy --locked --all-targets -- -D warnings`、`cargo test --locked`（68 passed, 0 failed, 5 ignored）、`playback-policy.lua` / `window-policy.lua`（真实 `mpv v0.42.0`）、`desktop-file-validate`、`node docs/preview/build.mjs`、`python3 scripts/test-single-instance.py`（WSLg Wayland 全通过）、`makepkg`、`namcap`（0 Error 且无 world-writable 警告）、`packaged_metadata_matches_pacman`（1 passed）、`test-arch-package.sh` 与真实 `pacman -U` 安装/归属/重装/卸载 | 已通过（满足 Linux 发布门槛） |
 | Linux 物理机 KDE Wayland | 真实 KDE KWin SSD、`ext_background_effect_v1` 模糊、`mpvkit-window.lua` 物理拖动/多屏 DPI、真实 Polkit 图形授权弹窗与硬件 Vulkan/HDR | 已知边界（无物理机，不阻断发布） |
-| Windows 真实安装与更新 | 一次性 Windows runner 上使用临时 updater 密钥签名，真实 NSIS 首装、重装、跨版本升级、完成页启动、运行中更新重启与卸载 | 候选版已通过。生产签名包待发布工作流复验 |
+| Windows 真实安装与更新 | 一次性 Windows runner 的真实 NSIS 首装、重装、跨版本升级、完成页启动、运行中更新重启与卸载 | 候选包和生产签名包均通过 |
 | 硬件 HDR 与无障碍 | 真实 HDR 显示器/系统 HDR 输出矩阵、双端屏幕阅读器与键盘辅助技术完整走查 | 待设备验收 |
 
 ---
@@ -106,6 +120,6 @@ Windows CI 的 Clippy、Rust 单测与七场景 NSIS 页面探针通过。一次
 
 ## 五、当前未检查范围
 
-- Windows 完整播放器 E2E 套件（`native-v016.test.mjs`）本轮未复跑。临时密钥签名 NSIS 已在 Windows CI 验收，生产签名包与公开更新尚待验证。
+- Windows 完整播放器 E2E 套件（`native-v016.test.mjs`）本轮未复跑。公开更新清单和包签名已验，Windows 跨版本验收直接调用了签名安装器的 updater 参数。
 - 本轮通过 uosc 来源校验、helper 重建脚本和 Go 声明的 11 项单测，并用固定 Go 源码复核随仓声明 47 项。npm 当前返回的 `2.3.8.json` 为 2908 字节，已核对包名、版本与 tarball 的 SHA-512 完整性后录入新元数据摘要。包 tarball、两份源归档和许可原文摘要保持一致，滚动条许可 5 项测试通过。[滚动条许可固定证据](../v0.1.0/evidence/2026-10-20-scroll-bar-license.json)
 - 仍未逐行审阅 Rust 各子测试模块与 Windows 原生测试脚本全部源码实现；`#10` 按需 CSS 拆分因无视觉 E2E 回归环境暂未启用。
