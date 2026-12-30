@@ -84,7 +84,7 @@ try{
  // Saving changes must leave healthy components untouched.
  const script=path.join(config,'scripts/thumbfast.lua'),scriptBefore=await fs.stat(script);
  await evaluate(`(()=>{const s=document.querySelector('select');s.value='balanced';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
- await click('保存配置');await wait(()=>evaluate('!!document.querySelector(".configuration-text")'),'save preview');await dialogClick('保存配置');await wait(()=>evaluate('!!document.querySelector("main[aria-busy=false]")&&!!document.querySelector("[role=dialog] [role=status]")'),'save result');await close();
+ await click('保存配置');await wait(()=>evaluate('document.querySelector("[role=dialog]")?.innerText.includes("查看配置文件内容")'),'collapsed preview');await dialogClick('查看配置文件内容');await wait(()=>evaluate('!!document.querySelector(".configuration-text")'),'save preview');await dialogClick('保存配置');await wait(()=>evaluate('!!document.querySelector("main[aria-busy=false]")&&!!document.querySelector("[role=dialog] [role=status]")'),'save result');await close();
  assert.equal((await fs.stat(script)).mtimeMs,scriptBefore.mtimeMs);
  // Complete deletion includes unknown content; native uninstall is blocked, but cleanup still runs.
  await fs.writeFile(path.join(config,'private.conf'),'manual');await fs.mkdir(path.join(config,'watch_later'),{recursive:true});await fs.writeFile(path.join(config,'watch_later/resume'),'position');

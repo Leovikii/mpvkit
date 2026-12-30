@@ -47,7 +47,7 @@ fn downloads_are_bounded_verified_and_cancelled() {
         "cancelled"
     );
     assert_eq!(
-        code(download(&ASSETS[0], &cancel, &mut |_| panic!(
+        code(download(&mut None, &ASSETS[0], &cancel, &mut |_| panic!(
             "must not download"
         ))),
         "cancelled"
@@ -274,7 +274,7 @@ fn fixed_https_downloads() {
         eprintln!("HTTPS starting: {}", asset.id);
         let started = std::time::Instant::now();
         let mut reported = 0;
-        let bytes = download(asset, &AtomicBool::new(false), &mut |p| {
+        let bytes = download(&mut None, asset, &AtomicBool::new(false), &mut |p| {
             if p.received / (4 * 1024 * 1024) > reported {
                 reported = p.received / (4 * 1024 * 1024);
                 eprintln!(

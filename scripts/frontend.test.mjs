@@ -15,5 +15,7 @@ test("all translations have identical named parameters and non-empty text",()=>{
   }
   assert.equal(translator("en")("fileChanges",{count:2}),"File changes (2)");
   assert.equal(translator("en")("powerSaving"),"Power saving");
+  assert.equal(errorKey({code:"unsafe_path"}),"invalidPath");
+  assert.equal(errorKey({code:"unrelated_path_hint"}),"operationFailed");
   assert.equal(errorKey({code:"package_interrupted"}),"packageInterrupted");
 });

@@ -1,3 +1,4 @@
+import { verifyFFmpeg } from "./fixtures/ffmpeg.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fs from "node:fs/promises";
@@ -42,8 +43,8 @@ test("native application updates: startup once, preview preference, logs, progre
   const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-updates-')),root=path.join(sandbox,'data');
   const fixtures=path.join(root,'test-tools/updates'); await fs.mkdir(fixtures,{recursive:true});
   const prefix='https://github.com/Leovikii/mpvkit/releases/download/';
-  const version='0.2.0-rc.2';
-  const win='MpvKit_'+version+'_x64-setup.exe',linux='mpvkit-bin-0.2.0rc2-1-x86_64.pkg.tar.zst';
+  const version='0.2.2-rc.2';
+  const win='MpvKit_'+version+'_x64-setup.exe',linux='mpvkit-bin-0.2.2rc2-1-x86_64.pkg.tar.zst';
   const metadata=JSON.stringify({version,notes:'更新日志 <script>must stay text</script>\n'+'- Preview fix / 改进更新与配置保存。\n'.repeat(60),pub_date:'2026-10-28T00:00:00Z',platforms:{'windows-x86_64':{url:prefix+'v'+version+'/'+win,signature:'isolated-fixture-not-an-installer'}}});
   const contents={[win]:'fixture',[win+'.sig']:'signature',[linux]:'fixture',[linux+'.tauri.sig']:'signature','latest.json':metadata};
   contents.SHA256SUMS=Object.entries(contents).map(([name,bytes])=>hash(bytes)+'  '+name).sort().join('\n')+'\n';
@@ -90,15 +91,15 @@ test("native application updates: startup once, preview preference, logs, progre
     assert.equal(await modal.locator('script').count(),0);
     await assertButtonTypography(p);
     await p.screenshot({path:path.join(artifacts,'update-dialog.png')});
-    const buttons=await modal.locator('.update-dialog-actions button').evaluateAll(nodes=>nodes.map(node=>({text:node.textContent,x:node.getBoundingClientRect().x,bottom:node.getBoundingClientRect().bottom})));
+    const buttons=await modal.locator('.task-footer button').evaluateAll(nodes=>nodes.map(node=>({text:node.textContent,x:node.getBoundingClientRect().x,bottom:node.getBoundingClientRect().bottom})));
     assert(buttons[0].x<buttons[1].x && buttons[1].text==='Later','primary left, safe dismiss right');
     assert(buttons.every(button=>button.bottom<=760));
     await p.setViewportSize({width:480,height:760});await p.evaluate(()=>document.documentElement.style.fontSize='200%');
-    const updateViewport=modal.locator('.update-dialog-scroll .mantine-ScrollArea-viewport');
+    const updateViewport=modal.locator('.task-dialog-scroll .mantine-ScrollArea-viewport');
     assert(await updateViewport.evaluate(element=>element.scrollHeight>element.clientHeight));
     await updateViewport.focus();await p.keyboard.press('End');await sleep(300);
     assert(await updateViewport.evaluate(element=>element.scrollTop>0),'long notes scroll with the dialog');
-    assert(await modal.locator('.update-dialog-actions').evaluate(element=>element.getBoundingClientRect().bottom<=window.innerHeight));
+    assert(await modal.locator('.task-footer').evaluate(element=>element.getBoundingClientRect().bottom<=window.innerHeight));
     assert(await modal.evaluate(element=>element.scrollWidth<=element.clientWidth+1));
     assert(await p.locator('.mantine-Modal-inner').evaluate(element=>element.scrollHeight<=element.clientHeight+1),'Modal offset and max height must not add an outer native scrollbar');
     await assertButtonTypography(p);
@@ -108,7 +109,7 @@ test("native application updates: startup once, preview preference, logs, progre
     await modal.getByRole('button',{name:'Later',exact:true}).click(); await modal.waitFor({state:'hidden'});
     await sleep(500); assert.equal(await modal.count(),0);
     await p.getByRole('button',{name:'View update',exact:true}).click(); await modal.waitFor();
-    await modal.getByRole('button',{name:'Download',exact:true}).click();
+    await modal.getByRole('button',{name:'Download and install',exact:true}).click();
     await modal.getByRole('alert').waitFor();
     await modal.getByRole('button',{name:'Later',exact:true}).click();await modal.waitFor({state:'hidden'});
     assert.equal(session.app.exitCode,null,'test mode never starts an installer');
@@ -134,7 +135,7 @@ test("native application updates: startup once, preview preference, logs, progre
     await p.getByLabel('Quality',{exact:true}).selectOption('high-quality');
     await settings(p);
     await p.getByRole('button',{name:'View update',exact:true}).click();
-    assert(await modal.getByRole('button',{name:'Download',exact:true}).isDisabled());
+    assert(await modal.getByRole('button',{name:'Download and install',exact:true}).isDisabled());
     await modal.getByText('Save configuration first.',{exact:true}).waitFor();
     await modal.getByRole('button',{name:'Later',exact:true}).click();
     // Only UI callbacks are mocked here. The signed download path is tested in Rust;
@@ -163,7 +164,7 @@ test("native application updates: startup once, preview preference, logs, progre
     });
     const emit=message=>p.evaluate(message=>window.__emitUpdate(message),message);
     await check().click();await modal.waitFor();
-    await modal.getByRole('button',{name:'Download',exact:true}).click();
+    await modal.getByRole('button',{name:'Download and install',exact:true}).click();
     await modal.locator('.task-progress').getByRole('status').getByText('Downloading…',{exact:true}).waitFor();
     assert.equal(await modal.getByRole('progressbar').count(),0,'unknown total has no fabricated percentage');
     assert.equal(await modal.locator('.task-progress .mantine-Loader-root').count(),1);
@@ -176,11 +177,10 @@ test("native application updates: startup once, preview preference, logs, progre
     assert.equal(await modal.locator('.mantine-Loader-root').count(),0,'percentages have no leftover spinner');
     await p.screenshot({path:path.join(artifacts,'update-download-42.png')});
     await emit({phase:'verify',percent:null});await modal.locator('.task-progress').getByText('Verifying…',{exact:true}).waitFor();
-    await p.evaluate(()=>window.__finishUpdate({id:'prepared',changes:['MpvKit x64']}));
-    await modal.getByRole('button',{name:'Install',exact:true}).waitFor();
-    assert.equal(await p.evaluate(()=>window.__installCalls),0,'download preparation never installs');
-    await p.evaluate(()=>window.__oldUpdate=window.__emitUpdate);
-    await modal.getByRole('button',{name:'Install',exact:true}).evaluate(button=>{button.click();button.click();});
+    assert.equal(await p.evaluate(()=>window.__installCalls),0,'verification must finish first');
+    await p.evaluate(()=>{window.__oldUpdate=window.__emitUpdate;window.__finishUpdate({id:'prepared',changes:['MpvKit x64']});});
+    await p.waitForFunction(()=>window.__installCalls===1);
+    assert.equal(await modal.getByRole('button',{name:'Install',exact:true}).count(),0);
     await modal.locator('.task-progress').getByText('Installing…',{exact:true}).waitFor();
     await p.evaluate(()=>window.__oldUpdate({phase:'download',percent:99}));
     await modal.locator('.task-progress').getByText('Installing…',{exact:true}).waitFor();
@@ -193,7 +193,7 @@ test("native application updates: startup once, preview preference, logs, progre
     await modal.getByRole('button',{name:'Download',exact:true}).click();
     await emit({phase:'download',percent:50});await modal.getByRole('progressbar',{name:'Downloading…',exact:true}).waitFor();
     await emit({phase:'prepare',percent:null});await modal.locator('.task-progress').getByText('Preparing…',{exact:true}).waitFor();
-    await p.evaluate(()=>window.__finishUpdate({id:'prepared',changes:['mpvkit-bin 0.2.0beta3-1 (x86_64)','dependency 1.0 (any)']}));
+    await p.evaluate(()=>window.__finishUpdate({id:'prepared',changes:['mpvkit-bin 0.2.2beta3-1 (x86_64)','dependency 1.0 (any)']}));
     await modal.getByText('Installation preview',{exact:true}).waitFor();
     await modal.getByRole('button',{name:'Install',exact:true}).click();
     await modal.locator('.task-progress').getByText('Waiting for authorization or installation…',{exact:true}).waitFor();
@@ -205,7 +205,7 @@ test("native application updates: startup once, preview preference, logs, progre
     await modal.getByRole('button',{name:'Check for updates',exact:true}).click();await modal.getByRole('button',{name:'Download',exact:true}).waitFor();
     assert(await sameDialog.evaluate(element=>element.isConnected),'retry retains the same dialog');
     await modal.getByRole('button',{name:'Download',exact:true}).click();
-    await p.evaluate(()=>window.__finishUpdate({id:'prepared',changes:['mpvkit-bin 0.2.0beta3-1 (x86_64)']}));
+    await p.evaluate(()=>window.__finishUpdate({id:'prepared',changes:['mpvkit-bin 0.2.2beta3-1 (x86_64)']}));
     await modal.getByRole('button',{name:'Install',exact:true}).click();
     await p.evaluate(()=>window.__finishUpdate());
     await modal.getByText('Updated. Restarting…',{exact:true}).waitFor();
@@ -270,11 +270,12 @@ test("native v018 startup window sizing and stable resize", {timeout:600000}, as
   function visible(view){assert(view.frame.Left>=view.work.Left-1&&view.frame.Top>=view.work.Top-1&&view.frame.Right<=view.work.Right+1&&view.frame.Bottom<=view.work.Bottom+1,"whole frame inside desktop work area: "+JSON.stringify(view));}
   try {
     session=await startApp(sandbox,global);const p=session.page;await english(p);await advanced(p);
-    const draft=await ipc(p,"preview_configuration",{settings:await ipc(p,"read_settings"),replaceManual:false});
-    const shown=draft.files.find(file=>file.path==="mpv.conf").after;assert.match(shown,/^autofit=75%x75%$/m);assert.match(shown,/^auto-window-resize=no$/m);
+    const draft=await ipc(p,"preview_install",{settings:await ipc(p,"read_settings")});
+    const shown=draft.configurationDiffs.find(file=>file.path==="mpv.conf").after;assert.match(shown,/^autofit=75%x75%$/m);assert.match(shown,/^auto-window-resize=no$/m);
+    await ipc(p,"discard_deployment");
     await installComponents(p);
     const config=root,ffmpeg=process.env.MPVKIT_FFMPEG;
-    assert.equal(hash(await fs.readFile(ffmpeg)),"7491af2d1d44f695d7c169db5f12b51d61667d585619dea75d3a0fc96215a5f1");
+    verifyFFmpeg(hash(await fs.readFile(ffmpeg)));
     const samples=[{id:"small",w:640,h:360},{id:"1080p",w:1920,h:1080},{id:"4k",w:3840,h:2160},{id:"portrait",w:1080,h:1920},{id:"wide",w:2560,h:1080}];
     for(const sample of samples){sample.file=path.join(sandbox,sample.id+".mkv");run(ffmpeg,["-y","-v","error","-f","lavfi","-i",`color=black:s=${sample.w}x${sample.h}:r=1:d=2`,"-an","-c:v","libx264","-preset","ultrafast",sample.file]);}
     async function launch(sample){pipe=String.raw`\\.\pipe\mpvkit-window-`+crypto.randomUUID();child=spawn(player,["--config-dir="+config,"--input-ipc-server="+pipe,"--ao=null","--pause=yes","--keep-open=yes","--save-position-on-quit=no","--resume-playback=no","--log-file="+path.join(artifacts,sample.id+".log"),sample.file],{env:{...process.env,MPV_HOME:config,TEMP:sandbox,TMP:sandbox},stdio:"ignore",windowsHide:false});await wait(async()=>{const video=await get("video-params");return video.w===sample.w&&video.h===sample.h&&await get("osd-width")>0;},"video loaded: "+sample.id);await sleep(400);}
@@ -344,7 +345,7 @@ test("native v018 uosc layout, actual playback modes and stats", {timeout:600000
     const provenance=JSON.parse(await fs.readFile(path.join(repository,"resources/source-materials.json")));
     const main=await fs.readFile(path.join(original,"scripts/uosc/main.lua"));
     assert.equal(hash(main),provenance.uoscIntegration.upstreamSha256);assert.equal(provenance.uoscIntegration.modified,false);
-    const settings=await ipc(p,"read_settings"),preview=await ipc(p,"preview_configuration",{settings,replaceManual:false});
+    const settings=await ipc(p,"read_settings"),[,preview]=await rawIpc(p,"preview_settings",{settings,replaceManual:false});
     assert(preview.files.some(f=>f.path==="script-opts/uosc.conf"));
     const unchanged=(await fs.stat(conf)).mtimeMs;settings.profile="power-saving";
     let plan=await ipc(p,"preview_settings",{settings});await ipc(p,"apply_deployment",{previewId:plan.id});assert.equal((await fs.stat(conf)).mtimeMs,unchanged);
@@ -370,7 +371,7 @@ test("native v018 uosc layout, actual playback modes and stats", {timeout:600000
       mp.set_property_native('user-data/mpvkit-test', {width=display.width,height=display.height,scale=state.scale,controls=controls,shuffle=state.shuffle,pause_events=pause_events,menu=m and {type=m.type,items=items} or false})
     end)\n`);
     const mediaDir=path.join(sandbox,"媒体 test");await fs.mkdir(mediaDir);const media=path.join(mediaDir,"01.mkv");
-    const ffmpeg=process.env.MPVKIT_FFMPEG;assert.equal(hash(await fs.readFile(ffmpeg)),"7491af2d1d44f695d7c169db5f12b51d61667d585619dea75d3a0fc96215a5f1");
+    const ffmpeg=process.env.MPVKIT_FFMPEG;verifyFFmpeg(hash(await fs.readFile(ffmpeg)));
     run(ffmpeg,["-y","-v","error","-f","lavfi","-i","color=black:s=640x360:r=24:d=3","-f","lavfi","-i","anullsrc=r=8000:cl=mono","-map","0:v","-map","1:a","-map","1:a","-t","3","-c:v","libx264","-preset","ultrafast","-c:a","pcm_s16le",media]);
     const singleAudio=path.join(sandbox,"single-audio.mkv");
     run(ffmpeg,["-y","-v","error","-i",media,"-map","0:v","-map","0:a:0","-c","copy",singleAudio]);
@@ -396,7 +397,16 @@ test("native v018 uosc layout, actual playback modes and stats", {timeout:600000
     await call(["set_property","geometry","1200x675"]);await sleep(400);let data=await inspect();
     assert((await get("input-bindings")).some(binding=>binding.key==="MBTN_LEFT"&&binding.cmd==="ignore"));
     await call(["set_property","speed",0.1]);
-    async function doubleClick(){await sleep(600);const view=await inspect();await call(["mouse",Math.round(view.width/2),Math.round(view.height/2)]);await sleep(100);await call(["keydown","MBTN_LEFT"],["keyup","MBTN_LEFT"]);await sleep(80);await call(["keydown","MBTN_LEFT"],["keyup","MBTN_LEFT"]);}
+    async function doubleClick(){
+      await sleep(600);
+      const view=await inspect();
+      await call(["mouse",Math.round(view.width/2),Math.round(view.height/2)]);
+      // Settle the pointer once so per-key Lua synchronization does not stretch the double click.
+      await probeMpv(pipe,[["script-message-to","uosc","mpvkit-test-pointer",...pointer.map(String)]]);
+      await sleep(150);
+      const click=[["keydown","MBTN_LEFT"],["keyup","MBTN_LEFT"]];
+      await probeMpv(pipe,click);await sleep(80);await probeMpv(pipe,click);
+    }
     for(const paused of [true,false]){
       await call(["set_property","pause",paused]);await sleep(200);data=await inspect();const before=data.pause_events;
       await call(["mouse",Math.round(data.width/2),Math.round(data.height/2)]);await sleep(200);
@@ -502,7 +512,7 @@ test("native auto continue, natural folder queue and subtitle language suffixes"
     await advanced(p);
     await installComponents(p);
     const mediaDir=path.join(sandbox,"媒体 folder"),nested=path.join(mediaDir,"nested");await fs.mkdir(nested,{recursive:true});
-    const ffmpeg=process.env.MPVKIT_FFMPEG;assert.equal(hash(await fs.readFile(ffmpeg)),"7491af2d1d44f695d7c169db5f12b51d61667d585619dea75d3a0fc96215a5f1");
+    const ffmpeg=process.env.MPVKIT_FFMPEG;verifyFFmpeg(hash(await fs.readFile(ffmpeg)));
     const first=path.join(mediaDir,"第1集.mkv"),second=path.join(mediaDir,"第2集.mp4"),last=path.join(mediaDir,"第10集.wav");
     run(ffmpeg,["-y","-v","error","-f","lavfi","-i","color=black:s=320x180:r=24:d=2","-c:v","libx264","-preset","ultrafast",first]);await fs.copyFile(first,second);
     run(ffmpeg,["-y","-v","error","-f","lavfi","-i","anullsrc=r=8000:cl=mono","-t","2",last]);
@@ -627,8 +637,9 @@ const rawIpc=(page,command,args={})=>page.evaluate(async({command,args})=>{try{i
 async function ipc(page,command,args={}) {
   if(command==='preview_install') args={language:await page.locator('html').getAttribute('lang'),...args};
   if(command==='preview_settings') {
-    const draft=await rawIpc(page,'preview_configuration',{settings:args.settings,replaceManual:args.replaceManual??false});
-    args={replaceManual:false,expectedFingerprint:draft.fingerprint,...args};
+    const [plan,detail]=await rawIpc(page,command,{replaceManual:false,...args});
+    assert(detail.files.some(f=>f.path==='mpv.conf'));
+    return plan;
   }
   return rawIpc(page,command,args);
 }
@@ -697,6 +708,7 @@ test("native v016 install, manual configuration, native profiles and unified sav
   await p.evaluate(()=>window.dispatchEvent(new Event('focus')));await settled(p);await advanced(p);
   await p.getByLabel('Quality',{exact:true}).selectOption('power-saving');
   assert.equal(await p.getByLabel('Replace manual edits to managed settings',{exact:true}).count(),0);await p.getByRole('button',{name:/^Save configuration$/,exact:true}).click();
+  await p.getByRole('dialog').getByRole('button',{name:'View configuration contents',exact:true}).click();
   await p.getByRole('dialog').getByRole('button',{name:'Before',exact:true}).click();
   await p.getByRole('dialog').getByRole('region',{name:'Before',exact:true}).locator('pre').waitFor();await p.screenshot({animations:"disabled",path:path.join(artifacts,'configuration-diff.png')});
   await p.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();assert((await fs.readFile(confPath,'utf8')).includes('target-trc=pq'));
@@ -727,7 +739,7 @@ test("native v016 install, manual configuration, native profiles and unified sav
   await assert.rejects(ipc(q,'preview_settings',{settings:await ipc(q,'read_settings')}),e=>e.code==='config_structure');
   const reset=await ipc(q,'preview_install',{settings:await ipc(q,'read_settings'),reapply:true});assert.equal(reset.configurationDiffs[0].before,'volume=31\n');
   await ipc(q,'apply_deployment',{previewId:reset.id});assert((await fs.readFile(confPath,'utf8')).includes('# >>> MpvKit'));
-  await assert.rejects(ipc(q,'preview_maintenance',{action:'restore'}));
+  await assert.rejects(ipc(q,'preview_recovery'),e=>e.code==='nothing_to_recover');
   assert.equal((await ipc(q,'read_settings')).profile,'high-quality');
   await q.evaluate(()=>window.dispatchEvent(new Event('focus')));await settled(q);
   await advanced(q);await q.getByRole('button',{name:'Reapply configuration',exact:true}).click();
@@ -812,7 +824,7 @@ test("native v016 real playback: keys, menu, position-only resume and font", {ti
   const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),"mpvkit-v016-player-")),global=path.join(sandbox,"data"),root=path.join(global,"config/mpv");
   const artifacts=path.join(repository,".local/e2e-artifacts",path.basename(sandbox));await fs.mkdir(artifacts,{recursive:true});
   const ffmpeg=process.env.MPVKIT_FFMPEG;assert(ffmpeg,"Set MPVKIT_FFMPEG to the fixed fixture generator");
-  assert.equal(hash(await fs.readFile(ffmpeg)),"7491af2d1d44f695d7c169db5f12b51d61667d585619dea75d3a0fc96215a5f1");
+  verifyFFmpeg(hash(await fs.readFile(ffmpeg)));
   const media=path.join(sandbox,"synthetic.mkv"),sub=path.join(sandbox,"synthetic.srt");
   await fs.writeFile(sub,"1\n00:00:00,000 --> 00:00:30,000\nSubtitle 字幕测试\n");
   run(ffmpeg,["-y","-v","error","-f","lavfi","-i","color=black:s=640x360:r=24:d=30","-f","lavfi","-i","anullsrc=r=8000:cl=mono","-t","30","-c:v","libx264","-preset","ultrafast","-c:a","pcm_s16le",media]);
@@ -872,32 +884,47 @@ test("native preset notice and reapply preserve choices, protect files and commi
   session=await startApp(sandbox,global);const p=session.page;await english(p);await installComponents(p);
   const manifest=path.join(root,'.mpvkit/install.json'),input=path.join(root,'input.conf');
   const read=async()=>JSON.parse(await fs.readFile(manifest,'utf8'));
-  assert.equal((await read()).presetRevision,4);
+  assert.equal((await read()).presetRevision,6);assert(!await exists(path.join(global,".mpvkit/owner.json")));
   const core=path.join(root,'scripts/uosc/main.lua'),coreTime=(await fs.stat(core)).mtimeMs;
-  const setRevision=async value=>{const record=await read();record.presetRevision=value;await fs.writeFile(manifest,JSON.stringify(record));await p.evaluate(()=>window.dispatchEvent(new Event('focus')));await settled(p);};
-  await setRevision(0);
+  const setRevision=async value=>{const record=await read();record.presetRevision=value;await fs.writeFile(manifest,JSON.stringify(record));await p.reload();await settled(p);};
+  const config=path.join(root,'mpv.conf');
+  const current=await fs.readFile(config,'utf8');
+  assert.match(current,/^sub-auto=fuzzy$/m);
+  await fs.writeFile(config,current.replace('sub-auto=fuzzy','sub-auto=exact'));
+  await setRevision(5);
   const notice=p.locator('main').getByRole('status').filter({hasText:'Preset updated'});
   await notice.waitFor();assert.equal(await p.getByRole('dialog').count(),0,'notice is inline');
   await p.getByLabel('Quality',{exact:true}).selectOption('high-quality');
   await p.getByRole('button',{name:'Save configuration',exact:true}).click();await confirm(p);await settled(p);
-  assert.equal((await read()).presetRevision,0,'normal save must preserve unapplied revision');await notice.waitFor();
+  assert.equal((await read()).presetRevision,5,'normal save must preserve unapplied revision');await notice.waitFor();
+  assert.match(await fs.readFile(config,'utf8'),/^sub-auto=exact$/m);
   await fs.appendFile(input,'\n# manual input edit\n');
   await fs.mkdir(path.join(root,'watch_later'),{recursive:true});await fs.writeFile(path.join(root,'watch_later/resume'),'position');await fs.writeFile(path.join(root,'private.conf'),'mine');
   const button=()=>notice.getByRole('button',{name:'Reapply configuration',exact:true}),dialog=p.getByRole('dialog');
   await button().click();await dialog.getByText('Replaces manual configuration edits using current settings. No backup.',{exact:true}).waitFor();
-  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await dialog.waitFor({state:'hidden'});await notice.waitFor();assert.equal((await read()).presetRevision,0);
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await dialog.waitFor({state:'hidden'});await notice.waitFor();assert.equal((await read()).presetRevision,5);
   await button().click();await dialog.locator('.changes').waitFor({state:'attached'});await fs.appendFile(input,'# changed after preview\n');await confirm(p);
-  await dialog.getByRole('button',{name:'Prepare again',exact:true}).waitFor();assert.equal((await read()).presetRevision,0,'failed apply must not mark current');
-  await dialog.getByRole('button',{name:'Close',exact:true}).click();await dialog.waitFor({state:'hidden'});await notice.waitFor();
+  await dialog.getByRole('button',{name:'Prepare again',exact:true}).waitFor();assert.equal((await read()).presetRevision,5,'failed apply must not mark current');
+  await dialog.locator('.task-footer').getByRole('button',{name:'Close',exact:true}).click();await dialog.waitFor({state:'hidden'});await notice.waitFor();
   await button().click();await dialog.locator('.changes').waitFor({state:'attached'});await confirm(p);await settled(p);
-  assert.equal((await read()).presetRevision,4);assert.equal(await notice.count(),0);
+  assert.equal((await read()).presetRevision,6);assert.equal(await notice.count(),0);
+  assert.match(await fs.readFile(config,'utf8'),/^sub-auto=fuzzy$/m);
   const settings=await ipc(p,'read_settings');assert.equal(settings.profile,'high-quality');assert.equal(settings.playback,undefined);
   assert.equal(await fs.readFile(input,'utf8'),renderMenu(await fs.readFile(path.join(repository,'resources/input.conf'),'utf8'),'en'));
   assert.equal(await fs.readFile(path.join(root,'watch_later/resume'),'utf8'),'position');assert.equal(await fs.readFile(path.join(root,'private.conf'),'utf8'),'mine');assert.equal((await fs.stat(core)).mtimeMs,coreTime,'healthy uosc is not reinstalled');
   const generation=(await read()).installationId;
   const unchanged=await ipc(p,'preview_install',{settings,reapply:true});assert(unchanged.noChanges);await ipc(p,'apply_deployment',{previewId:unchanged.id});assert.equal((await read()).installationId,generation);
-  await setRevision(5);assert.equal((await ipc(p,'setup_status')).presetStatus,null,'do not suggest a downgrade');
-  assert.equal((await read()).presetRevision,5);
+  const pending=await ipc(p,'preview_install',{settings,reapply:true});
+  const future=await read();future.presetRevision=7;await fs.writeFile(manifest,JSON.stringify(future));
+  await assert.rejects(ipc(p,'apply_deployment',{previewId:pending.id}),e=>e.code==='stale_preview');
+  await p.reload();await settled(p);
+  assert.equal((await ipc(p,'setup_status')).presetStatus,'newer');
+  await p.getByText('This preset requires a newer version of MpvKit. Update the app first.',{exact:true}).waitFor();
+  await advanced(p);assert(await p.getByRole('button',{name:'Reapply configuration',exact:true}).isDisabled());
+  const before=await fs.readFile(config);
+  for(const reapply of [true,false])await assert.rejects(ipc(p,'preview_install',{settings,reapply}),e=>e.code==='newer_preset');
+  await assert.rejects(ipc(p,'preview_settings',{settings,replaceManual:true}),e=>e.code==='newer_preset');
+  assert.deepEqual(await fs.readFile(config),before);assert.deepEqual(await read(),future);
   assert.deepEqual(session.errors,[]);
  } finally {if(session)await session.stop();}
 });
@@ -916,7 +943,7 @@ test("native combined install, save, stale protection and full removal",{timeout
   assert.equal((await ipc(p,'read_settings')).profile,'high-quality');
   const script=path.join(root,'scripts/thumbfast.lua'),before=(await fs.stat(script)).mtimeMs;
   await p.getByLabel('Quality',{exact:true}).selectOption('balanced');
-  await p.getByRole('button',{name:'Save configuration',exact:true}).click();await dialog.locator('.configuration-text').waitFor();await confirm(p);await settled(p);
+  await p.getByRole('button',{name:'Save configuration',exact:true}).click();const contents=dialog.getByRole('button',{name:'View configuration contents',exact:true});await contents.waitFor();assert(await dialog.locator('.configuration-text').isHidden());await contents.click();await dialog.locator('.configuration-text').waitFor();await confirm(p);await settled(p);
   assert.equal((await fs.stat(script)).mtimeMs,before);
   const settings=await ipc(p,'read_settings'),plan=await ipc(p,'preview_settings',{settings});
   await fs.appendFile(path.join(root,'input.conf'),'\n# changed after preview\n');
@@ -943,9 +970,9 @@ test("native installation confirms before acquiring assets and protects the appr
   const open=async()=>{await p.getByRole('button',{name:'Install all',exact:true}).click();await dialog.locator('.changes').waitFor({state:'attached'});await dialog.locator('.task-footer').getByRole('button',{name:'Install',exact:true}).waitFor();};
   await open();assert.equal(await dialog.getByRole('alert').count(),0,'preview succeeds even when all assets are absent');assert(!await exists(root));
   await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await dialog.waitFor({state:'hidden'});assert(!await exists(root));
-  await open();await confirm(p);await dialog.getByRole('button',{name:'Prepare again',exact:true}).waitFor();assert(!await exists(root),'failed download must not write configuration');await dialog.getByRole('button',{name:'Close',exact:true}).click();await dialog.waitFor({state:'hidden'});
+  await open();await confirm(p);await dialog.getByRole('button',{name:'Prepare again',exact:true}).waitFor();assert(!await exists(root),'failed download must not write configuration');await dialog.locator('.task-footer').getByRole('button',{name:'Close',exact:true}).click();await dialog.waitFor({state:'hidden'});
   for(const name of ['uosc-5.13.0.zip','thumbfast-thumbfast.lua','LXGWWenKaiScreen.ttf'])await fs.copyFile(path.join(process.env.MPVKIT_TEST_ASSETS,name),path.join(assets,name));
-  await open();await fs.mkdir(root,{recursive:true});await fs.writeFile(path.join(root,'input.conf'),'# appeared after confirmation preview\n');await confirm(p);await dialog.getByRole('button',{name:'Prepare again',exact:true}).waitFor();assert(!await exists(path.join(root,'scripts/uosc/main.lua')));assert.equal(await fs.readFile(path.join(root,'input.conf'),'utf8'),'# appeared after confirmation preview\n');await dialog.getByRole('button',{name:'Close',exact:true}).click();await dialog.waitFor({state:'hidden'});
+  await open();await fs.mkdir(root,{recursive:true});await fs.writeFile(path.join(root,'input.conf'),'# appeared after confirmation preview\n');await confirm(p);await dialog.getByRole('button',{name:'Prepare again',exact:true}).waitFor();assert(!await exists(path.join(root,'scripts/uosc/main.lua')));assert.equal(await fs.readFile(path.join(root,'input.conf'),'utf8'),'# appeared after confirmation preview\n');await dialog.locator('.task-footer').getByRole('button',{name:'Close',exact:true}).click();await dialog.waitFor({state:'hidden'});
   await open();const same=await dialog.elementHandle();await confirm(p);await dialog.getByRole('status').filter({hasText:'Done.'}).first().waitFor();assert(await same.evaluate(e=>e.isConnected),'confirmation, download and result share one dialog');await settled(p);assert((await ipc(p,'setup_status')).componentsReady);assert.deepEqual(session.errors,[]);
  }finally{await session?.stop();}
 });

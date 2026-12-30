@@ -147,7 +147,7 @@ fn resolve_config(
     }
     Ok(ConfigLocation { directory, source })
 }
-pub fn config_location() -> Result<ConfigLocation> {
+pub fn config_location(_player: &Path) -> Result<ConfigLocation> {
     #[cfg(test)]
     return Ok(ConfigLocation {
         directory: std::env::temp_dir().join("mpvkit-unrouted-unit"),
@@ -163,7 +163,7 @@ pub fn config_location() -> Result<ConfigLocation> {
             });
         }
         resolve_config(
-            &player_path(Path::new(""))?,
+            _player,
             &known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_RoamingAppData)?,
             std::env::var_os("MPV_HOME"),
         )

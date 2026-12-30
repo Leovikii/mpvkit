@@ -37,7 +37,7 @@ pub struct Environment {
     pub high_contrast: bool,
     pub material_allowed: bool,
 }
-pub fn environment() -> Environment {
+pub fn system_languages() -> Vec<String> {
     let (mut count, mut length) = (0, 0);
     unsafe {
         GetUserPreferredUILanguages(
@@ -66,6 +66,9 @@ pub fn environment() -> Environment {
                 .collect();
         }
     }
+    languages
+}
+pub fn environment(languages: Vec<String>) -> Environment {
     let mut contrast = HIGHCONTRASTW {
         cbSize: std::mem::size_of::<HIGHCONTRASTW>() as u32,
         ..Default::default()

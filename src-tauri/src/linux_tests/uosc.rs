@@ -15,7 +15,7 @@ fn copy_tree(from: &Path, to: &Path) {
 }
 
 pub(super) fn verify(root: &Path, media: &Path, extended: bool) {
-    let output = root.join("uosc-native");
+    let output = platform::default_root().unwrap().join("uosc-native");
     fs::create_dir(&output).unwrap();
     let config = output.join("config");
     fs::create_dir(&config).unwrap();

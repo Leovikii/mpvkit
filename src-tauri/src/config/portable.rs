@@ -54,10 +54,8 @@ pub fn player_path(root: &Path) -> Result<PathBuf> {
     }
 }
 pub fn editable(path: &str) -> bool {
-    path.strip_prefix("").is_some_and(|name| {
-        ["mpv.conf", "input.conf", "fonts.conf"].contains(&name)
-            || name.starts_with("script-opts/") && name.ends_with(".conf")
-    })
+    ["mpv.conf", "input.conf", "fonts.conf"].contains(&path)
+        || path.starts_with("script-opts/") && path.ends_with(".conf")
 }
 const PREVIEW_FILES: [&str; 4] = [
     "mpv.conf",
@@ -79,7 +77,6 @@ pub struct ConfigurationFile {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigurationPreview {
-    pub fingerprint: String,
     pub files: Vec<ConfigurationFile>,
 }
 pub fn modified_at(path: &Path) -> Option<u64> {
@@ -103,32 +100,19 @@ pub fn fingerprint(root: &Path) -> Result<String> {
     }
     Ok(deploy::hash_bytes(&bytes))
 }
-// Read-only rendering uses exactly the same merger as the deployment plan.
+#[cfg(test)]
 pub fn preview(root: &Path, settings: &Settings, replace: bool) -> Result<ConfigurationPreview> {
-    let expected = fingerprint(root)?;
     let settings = manager_settings(root, settings.clone())?;
-    let preview = preview_mode(root, &settings, replace, false, None)?;
-    if preview.fingerprint != expected {
-        return Err(error("stale_preview", "配置已变化，请重新预览。"));
-    }
-    Ok(preview)
+    let payloads = generate_inner(root, &player_path(root)?, &settings, replace, false, None)?;
+    Ok(ConfigurationPreview {
+        files: preview_files(root, &payloads, replace)?,
+    })
 }
-pub(crate) fn preview_mode(
+pub(crate) fn preview_files(
     root: &Path,
-    settings: &Settings,
+    payloads: &[Payload],
     replace: bool,
-    reset: bool,
-    language: Option<Language>,
-) -> Result<ConfigurationPreview> {
-    let fingerprint = fingerprint(root)?;
-    let payloads = generate_inner(
-        root,
-        &player_path(root)?,
-        settings,
-        replace,
-        reset,
-        language,
-    )?;
+) -> Result<Vec<ConfigurationFile>> {
     let manifest = deploy::status(root)?.manifest;
     let mut files = Vec::new();
     for name in PREVIEW_FILES {
@@ -160,10 +144,7 @@ pub(crate) fn preview_mode(
             modified_at: modified_at(&path),
         });
     }
-    if fingerprint != self::fingerprint(root)? {
-        return Err(error("stale_preview", "配置已变化，请重新预览。"));
-    }
-    Ok(ConfigurationPreview { fingerprint, files })
+    Ok(files)
 }
 fn text(bytes: &[u8]) -> Result<String> {
     if bytes.len() > 1024 * 1024 {
@@ -299,16 +280,13 @@ fn generate_inner(
         }
         format!("{}{}{}", &old[..start], next_block, &old[end..])
     } else {
-        let profile_keys = profiles()[settings.profile.id()]
-            .keys()
-            .cloned()
-            .collect::<Vec<_>>();
+        let profile_keys = &profiles()[settings.profile.id()];
         let defaults = raw
             .lines()
             .filter(|l| {
                 !l.starts_with('#')
                     && !gui_line(l)
-                    && !profile_keys.contains(&l.split('=').next().unwrap_or("").to_string())
+                    && !profile_keys.contains_key(l.split('=').next().unwrap_or(""))
             })
             .collect::<Vec<_>>()
             .join("\n");
@@ -411,17 +389,18 @@ pub fn prepare_portable(
     settings: Settings,
     replace: bool,
 ) -> Result<deploy::DeploymentPlan> {
-    prepare_portable_mode(root, settings, replace, false)
+    prepare_portable_mode(root, settings, replace, false, None)
 }
 #[cfg(test)]
 pub fn reset(root: &Path) -> Result<deploy::DeploymentPlan> {
-    prepare_portable_mode(root, Settings::default(), true, true)
+    prepare_portable_mode(root, Settings::default(), true, true, None)
 }
-fn prepare_portable_mode(
+pub(crate) fn prepare_portable_mode(
     root: &Path,
     settings: Settings,
     replace: bool,
     reset: bool,
+    preview: Option<&mut Vec<ConfigurationFile>>,
 ) -> Result<deploy::DeploymentPlan> {
     crate::setup::require_components(root)?;
     settings.validate()?;
@@ -451,6 +430,9 @@ fn prepare_portable_mode(
                 "新增配置或启动文件已存在，未自动覆盖。",
             ));
         }
+    }
+    if let Some(preview) = preview {
+        *preview = preview_files(root, &files, replace)?;
     }
     let mut plan = deploy::prepare_update(root, files, true, m.components)?;
     for (path, hash) in guards {
@@ -548,7 +530,10 @@ mod tests {
         std::fs::write(root.join("private.conf"), "mine").unwrap();
         std::fs::create_dir(root.join("watch_later")).unwrap();
         std::fs::write(root.join("watch_later/resume"), "position").unwrap();
-        let preview = preview_mode(&root, &choices, true, true, Some(Language::English)).unwrap();
+        let payloads = installation_files(&root, &choices, true, Language::English).unwrap();
+        let preview = ConfigurationPreview {
+            files: preview_files(&root, &payloads, true).unwrap(),
+        };
         assert_eq!(preview.files[0].before, "volume=31\n");
         let prepare = || {
             let files = installation_files(&root, &choices, true, Language::English).unwrap();
@@ -777,11 +762,11 @@ mod tests {
         let name = "script-opts/uosc.conf";
         let path = root.join(name);
         let settings = Settings::default();
-        let original = preview(&root, &settings, false).unwrap();
+        let original = fingerprint(&root).unwrap();
         let pending = prepare_portable(&root, settings.clone(), false).unwrap();
         let edited = "# My control layout\ncontrols=menu,space,play-pause,space,fullscreen\n";
         std::fs::write(&path, edited).unwrap();
-        assert_ne!(original.fingerprint, fingerprint(&root).unwrap());
+        assert_ne!(original, fingerprint(&root).unwrap());
         assert_eq!(deploy::execute(pending).unwrap_err().code, "stale_preview");
         let retained = preview(&root, &settings, false).unwrap();
         let file = retained.files.iter().find(|f| f.path == name).unwrap();
@@ -911,12 +896,9 @@ mod tests {
             profile: Profile::PowerSaving,
             ..Default::default()
         };
-        let preview = preview(&root, &manager, false).unwrap();
+        let (plan, preview) = crate::setup::preview_draft(&root, manager, false).unwrap();
         assert!(preview.files[0].after.contains("target-trc=pq"));
-        crate::setup::execute(
-            crate::setup::prepare_draft(&root, manager, false, &preview.fingerprint).unwrap(),
-        )
-        .unwrap();
+        crate::setup::execute(plan).unwrap();
         let retained = read(&root).unwrap();
         assert_eq!(retained.hdr, settings.hdr);
         assert_eq!(retained.autoplay, settings.autoplay);

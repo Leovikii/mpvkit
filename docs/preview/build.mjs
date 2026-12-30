@@ -12,11 +12,11 @@ const js = outputs.filter(x => x.type === 'chunk').map(x => x.code).join('\n');
 const css = outputs.filter(x => x.fileName.endsWith('.css')).map(x => x.source).join('\n');
 const output = path.resolve(root, '../../.local/ui-preview');
 await fs.mkdir(output, { recursive: true });
-await fs.writeFile(path.join(output, 'preview.html'), `<!doctype html><html lang="zh-Hans"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MpvKit · 界面方案预览</title><style>${css}</style><body><div id="root"></div><script type="module">${js.replaceAll('</script', '<\\/script')}</script></body></html>`);
+await fs.writeFile(path.join(output, 'preview.html'), `<!doctype html><html lang="zh-Hans"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MpvKit 界面预览</title><style>${css}</style><body><div id="root"></div><script type="module">${js.replaceAll('</script', '<\\/script')}</script></body></html>`);
 console.log(path.join(output, 'preview.html'));
 if (process.argv.includes('--serve')) {
   createServer(async (request, response) => {
-    if (request.url !== '/') { response.writeHead(404); response.end(); return; }
+    if (request.url.split('?')[0] !== '/') { response.writeHead(404); response.end(); return; }
     try {
       const html = await fs.readFile(path.join(output, 'preview.html'));
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });

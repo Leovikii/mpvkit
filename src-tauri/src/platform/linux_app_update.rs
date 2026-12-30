@@ -1,9 +1,9 @@
 //! Native Arch application updates. The GUI and downloads never run as root.
+use crate::deploy::hash_bytes;
 use crate::{
     error::{AppError, Result},
     mpv,
 };
-use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::Write,
@@ -115,7 +115,7 @@ fn package_version(version: &str) -> String {
 }
 pub fn prepare(version: &str, digest: &str, bytes: &[u8]) -> Result<Plan> {
     let installed = installed()?;
-    if format!("{:x}", Sha256::digest(bytes)) != digest {
+    if hash_bytes(bytes) != digest {
         return Err(error("update_metadata"));
     }
     let directory = tempfile::Builder::new()
@@ -163,7 +163,7 @@ pub fn install(plan: Plan) -> Result<()> {
     }
     super::validate_local_path(&plan.file)?;
     let bytes = fs::read(&plan.file).map_err(|_| error("update_package_temp"))?;
-    if format!("{:x}", Sha256::digest(&bytes)) != plan.digest {
+    if hash_bytes(&bytes) != plan.digest {
         return Err(error("stale_preview"));
     }
     let path = plan

@@ -44,7 +44,7 @@ fn locale_languages<'a>(preferences: impl IntoIterator<Item = &'a str>) -> Vec<S
     }
     vec!["en".into()]
 }
-fn system_languages() -> Vec<String> {
+pub fn system_languages() -> Vec<String> {
     let mut preferences = vec![];
     if std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|s| s.split(':').any(|s| s == "KDE")) {
         // KDE's desktop language is independent of a terminal/launcher locale override.
@@ -80,7 +80,7 @@ fn portal_dark(reply: &glib::Variant) -> Option<bool> {
         _ => None,
     }
 }
-fn portal_color_scheme() -> Option<bool> {
+pub fn portal_color_scheme() -> Option<bool> {
     let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()?;
     let reply = connection
         .call_sync(
@@ -97,16 +97,8 @@ fn portal_color_scheme() -> Option<bool> {
         .ok()?;
     portal_dark(&reply)
 }
-pub fn system_dark() -> bool {
-    portal_color_scheme().unwrap_or_else(|| {
-        let settings = gtk::Settings::default();
-        settings
-            .as_ref()
-            .is_some_and(|s| s.is_gtk_application_prefer_dark_theme())
-            || settings
-                .and_then(|s| s.gtk_theme_name())
-                .is_some_and(|name| name.to_lowercase().contains("dark"))
-    })
+thread_local! {
+    static PORTAL_DARK: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 pub fn theme_state() -> (bool, bool) {
     let settings = gtk::Settings::default();
@@ -117,12 +109,17 @@ pub fn theme_state() -> (bool, bool) {
     let high_contrast = theme.to_lowercase().contains("highcontrast")
         || std::env::var("GTK_THEME")
             .is_ok_and(|name| name.to_lowercase().contains("highcontrast"));
-    (system_dark(), high_contrast)
+    let dark = PORTAL_DARK.get().unwrap_or_else(|| {
+        settings.is_some_and(|s| s.is_gtk_application_prefer_dark_theme())
+            || theme.to_lowercase().contains("dark")
+    });
+    (dark, high_contrast)
 }
-pub fn environment() -> Environment {
+pub fn environment(languages: Vec<String>, portal: Option<bool>) -> Environment {
+    PORTAL_DARK.set(portal);
     let (dark, high_contrast) = theme_state();
     Environment {
-        languages: system_languages(),
+        languages,
         dark,
         high_contrast,
         material_allowed: false,
@@ -181,7 +178,7 @@ mod tests {
         let settings = gtk::Settings::default().unwrap();
         // Change only this process, deliberately disagreeing with the desktop portal.
         settings.set_gtk_application_prefer_dark_theme(!dark);
-        let environment = environment();
+        let environment = environment(system_languages(), Some(dark));
         assert_eq!(environment.dark, dark);
         assert!(!environment.languages.is_empty());
         println!(

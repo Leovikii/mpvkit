@@ -162,6 +162,26 @@ pub fn inspect_managed(executable: &Path, use_cache: bool) -> Result<MpvInfo> {
     {
         return Ok(cached.info.clone());
     }
+    let (version, options) = probe_version_and_options(executable)?;
+    verify_managed_options(executable, &options)?;
+    let info = MpvInfo {
+        executable: executable.to_path_buf(),
+        version,
+    };
+    if let Some((len, modified)) = signature
+        && let Ok(mut guard) = PROBE_CACHE.lock()
+    {
+        *guard = Some(CachedProbe {
+            executable: executable.to_path_buf(),
+            len,
+            modified,
+            info: info.clone(),
+        });
+    }
+    Ok(info)
+}
+
+fn probe_version_and_options(executable: &Path) -> Result<(String, String)> {
     let query = |option: &str| {
         capture(
             executable,
@@ -187,24 +207,8 @@ pub fn inspect_managed(executable: &Path, use_cache: bool) -> Result<MpvInfo> {
         .to_owned();
     let options = query("--list-options")?;
     verify_required_options(&options)?;
-    verify_managed_options(executable, &options)?;
-    let info = MpvInfo {
-        executable: executable.to_path_buf(),
-        version,
-    };
-    if let Some((len, modified)) = signature
-        && let Ok(mut guard) = PROBE_CACHE.lock()
-    {
-        *guard = Some(CachedProbe {
-            executable: executable.to_path_buf(),
-            len,
-            modified,
-            info: info.clone(),
-        });
-    }
-    Ok(info)
+    Ok((version, options))
 }
-
 fn verify_required_options(options: &str) -> Result<()> {
     for required in ["--config-dir", "--load-scripts", "--terminal"] {
         if !options
@@ -224,7 +228,7 @@ fn verify_required_options(options: &str) -> Result<()> {
 fn verify_managed_options(executable: &Path, output: &str) -> Result<()> {
     let available: std::collections::BTreeSet<_> = output
         .lines()
-        .filter_map(|line| line.split_whitespace().next())
+        .filter_map(|line| line.split_whitespace().next()?.strip_prefix("--"))
         .collect();
     let profiles = crate::config::profiles();
     let keys = profiles["balanced"].keys().map(String::as_str).chain([
@@ -260,14 +264,12 @@ fn verify_managed_options(executable: &Path, output: &str) -> Result<()> {
     ]);
     #[cfg(target_os = "linux")]
     {
-        for key in ["--gpu-context", "--sub-fonts-dir", "--osd-fonts-dir"] {
-            if !available.contains(key) {
-                return Err(AppError::new(
-                    "managed_mpv_unsupported",
-                    "系统 MPV 缺少 Linux 配置所需参数，请使用系统包管理器更新。",
-                    "inspect",
-                ));
-            }
+        if !available.contains("gpu-context") {
+            return Err(AppError::new(
+                "managed_mpv_unsupported",
+                "系统 MPV 缺少 Linux 配置所需参数，请使用系统包管理器更新。",
+                "inspect",
+            ));
         }
         let contexts = capture(
             executable,
@@ -288,7 +290,7 @@ fn verify_managed_options(executable: &Path, output: &str) -> Result<()> {
     #[cfg(not(target_os = "linux"))]
     let _ = executable;
     for key in keys {
-        if !available.contains(format!("--{key}").as_str()) {
+        if !available.contains(key) {
             return Err(AppError::new(
                 "managed_mpv_unsupported",
                 "此MPV缺少受管理配置所需参数。请使用系统包管理器更新 MPV。",
@@ -301,31 +303,7 @@ fn verify_managed_options(executable: &Path, output: &str) -> Result<()> {
 
 #[cfg(test)]
 pub fn inspect(executable: &Path) -> Result<MpvInfo> {
-    let query = |option: &str| {
-        capture(
-            executable,
-            &[
-                "--no-config".into(),
-                "--load-scripts=no".into(),
-                option.into(),
-            ],
-            Duration::from_secs(3),
-        )
-    };
-    let version = query("--version")?;
-    let version = version
-        .lines()
-        .find(|line| line.starts_with("mpv ") && line.len() < 512)
-        .ok_or_else(|| {
-            AppError::new(
-                "invalid_version",
-                "所选文件未返回可识别的 MPV 版本。",
-                "inspect",
-            )
-        })?
-        .to_owned();
-    let options = query("--list-options")?;
-    verify_required_options(&options)?;
+    let (version, _) = probe_version_and_options(executable)?;
     Ok(MpvInfo {
         executable: executable.to_path_buf(),
         version,

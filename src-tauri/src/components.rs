@@ -111,7 +111,8 @@ fn allowed_url(url: &reqwest::Url) -> bool {
         )
 }
 
-pub fn download(
+fn download(
+    client: &mut Option<reqwest::blocking::Client>,
     asset: &Asset,
     cancel: &AtomicBool,
     progress: &mut impl FnMut(Progress),
@@ -122,9 +123,14 @@ pub fn download(
     if !allowed_url(&url) || asset.size > MAX_ARCHIVE {
         return Err(error("source_invalid", "组件来源或大小不受支持。"));
     }
-    let client = client_builder(Duration::from_secs(600), Duration::from_secs(60))
-        .build()
-        .map_err(|_| error("network_unavailable", "无法初始化安全下载。"))?;
+    let client = match client {
+        Some(client) => client,
+        None => client.insert(
+            client_builder(Duration::from_secs(600), Duration::from_secs(60))
+                .build()
+                .map_err(|_| error("network_unavailable", "无法初始化安全下载。"))?,
+        ),
+    };
     let response = client
         .get(url)
         .send()
@@ -349,7 +355,9 @@ pub fn unpack(asset: &Asset, bytes: &[u8], cancel: &AtomicBool) -> Result<Vec<Pa
                     .map_err(|_| error("archive_corrupt", "ZIP 条目不可读取。"))?;
                 let kind = file.unix_mode().unwrap_or(0) & 0o170000;
                 boundary.entry(
-                    file.name(),
+                    &file
+                        .name()
+                        .map_err(|_| error("archive_corrupt", "ZIP 文件名无效。"))?,
                     file.is_dir(),
                     file.size(),
                     !matches!(kind, 0 | 0o100000 | 0o040000) || file.encrypted(),
@@ -363,7 +371,12 @@ pub fn unpack(asset: &Asset, bytes: &[u8], cancel: &AtomicBool) -> Result<Vec<Pa
                 if file.is_dir() {
                     continue;
                 }
-                let path = destination(asset.id, file.name());
+                let path = destination(
+                    asset.id,
+                    &file
+                        .name()
+                        .map_err(|_| error("archive_corrupt", "ZIP 文件名无效。"))?,
+                );
                 let size = file.size();
                 let data = read_entry(&mut file, size, path.is_some(), cancel)?;
                 if let Some(path) = path {
@@ -456,9 +469,15 @@ fn prepare_selected(
 }
 
 pub(crate) fn planned_files(ids: &[String]) -> Result<Vec<deploy::OwnedFile>> {
-    let index: std::collections::BTreeMap<String, Vec<deploy::OwnedFile>> =
-        serde_json::from_str(include_str!("../../resources/component-files.json"))
-            .map_err(|_| error("invalid_state", "组件文件清单无效。"))?;
+    static INDEX: std::sync::OnceLock<
+        Option<std::collections::BTreeMap<String, Vec<deploy::OwnedFile>>>,
+    > = std::sync::OnceLock::new();
+    let index = INDEX
+        .get_or_init(|| {
+            serde_json::from_str(include_str!("../../resources/component-files.json")).ok()
+        })
+        .as_ref()
+        .ok_or_else(|| error("invalid_state", "组件文件清单无效。"))?;
     let mut files = Vec::new();
     for id in ids {
         for file in index
@@ -483,11 +502,12 @@ pub fn selected_payloads(
 ) -> Result<(Vec<Payload>, std::collections::BTreeMap<String, String>)> {
     let mut payloads = Vec::new();
     let mut versions = std::collections::BTreeMap::new();
+    let mut client = None;
     for asset in ASSETS
         .iter()
         .filter(|asset| ids.iter().any(|id| id == asset.id))
     {
-        let bytes = acquire(asset, cancel, progress)?;
+        let bytes = acquire(&mut client, asset, cancel, progress)?;
         progress(Progress {
             component: asset.id.into(),
             phase: "verify-extract",
@@ -523,6 +543,7 @@ pub fn selected_payloads(
 }
 
 fn acquire(
+    client: &mut Option<reqwest::blocking::Client>,
     asset: &Asset,
     cancel: &AtomicBool,
     progress: &mut impl FnMut(Progress),
@@ -552,7 +573,7 @@ fn acquire(
         verify(asset, &bytes)?;
         return Ok(bytes);
     }
-    download(asset, cancel, progress)
+    download(client, asset, cancel, progress)
 }
 
 pub(crate) fn license_materials() -> Vec<Payload> {

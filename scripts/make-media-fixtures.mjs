@@ -1,3 +1,4 @@
+import { verifyFFmpeg } from "./fixtures/ffmpeg.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -6,7 +7,7 @@ const [ffmpeg,output]=process.argv.slice(2);
 if(process.platform!=="win32" || !ffmpeg || !output || !path.isAbsolute(ffmpeg) || !path.isAbsolute(output)) throw Error("需要固定FFmpeg和新隔离输出目录的完整本地路径");
 const tool=await fs.readFile(ffmpeg);
 const digest=crypto.createHash("sha256").update(tool).digest("hex");
-if(digest!=="7491af2d1d44f695d7c169db5f12b51d61667d585619dea75d3a0fc96215a5f1") throw Error("FFmpeg不匹配已校验研究工具，拒绝执行");
+verifyFFmpeg(digest);
 await fs.mkdir(output); // Never reuse or overwrite an existing fixture directory.
 const definitions=[
  {id:"1080p-h264-sdr",width:1920,height:1080,encoder:"libx264",format:"yuv420p",gamma:"bt.1886",primaries:"bt.709",args:["-preset","ultrafast","-crf","32","-color_primaries","bt709","-color_trc","bt709","-colorspace","bt709"]},

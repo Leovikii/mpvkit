@@ -1,34 +1,34 @@
 [package]
 name = "mpvkit"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
-rust-version = "1.98.1"
+rust-version = "1.101.0"
 publish = false
 license = "GPL-3.0-or-later"
 
 [build-dependencies]
-tauri-build = { version = "=2.7.3", features = [] }
+tauri-build = { version = "=2.8.1", features = [] }
 
 [dependencies]
 semver = { version = "1", features = ["serde"] }
-sha2 = "=0.10.9"
-reqwest = { version = "=0.13.5", default-features = false, features = ["blocking", "rustls"] }
-zip = { version = "=8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+sha2 = "=0.11.3"
+reqwest = { version = "=0.13.6", default-features = false, features = ["blocking", "rustls"] }
+zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "=2.12.4", features = [] }
-tauri-plugin-single-instance = "=2.5.4"
-tauri-plugin-updater = { version = "=2.11.0", default-features = false, features = ["rustls-tls"] }
+tauri = { version = "=2.13.1", features = [] }
+tauri-plugin-single-instance = "=2.5.5"
+tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 tempfile = "=3.27.0" # Private, automatically cleaned package-update staging.
-libc = "=0.2.191" # Bounded reads from child pipes on Unix.
-gtk = "=0.18.2" # Native desktop preferences and portal settings.
-gdkwayland-sys = "=0.18.2" # Borrow the GTK window's existing Wayland display and surface.
+libc = "=0.2.192" # Bounded reads from child pipes on Unix.
+gtk = "=0.19.0" # Native desktop preferences and portal settings.
+gdkwayland-sys = "=0.19.0" # Borrow the GTK window's existing Wayland display and surface.
 wayland-client = { version = "=0.31.15", features = ["system"] } # Safe protocol bindings on the borrowed GDK connection.
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] } # Standard background blur with compositor capability feedback.
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "=0.61.2", features = [
+windows-sys = { version = "=0.101.0", features = [
   "Win32_Foundation",
   "Win32_Globalization",
   "Win32_UI_Accessibility",
@@ -51,4 +51,4 @@ opt-level = 3
 
 [dev-dependencies]
 tempfile = "=3.27.0" # Compile the shared Linux transaction tests on Windows too.
-tauri = { version = "=2.12.4", features = ["test"] } # Official mock runtime for download-only updater verification.
+tauri = { version = "=2.13.1", features = ["test"] } # Official mock runtime for download-only updater verification.

@@ -14,6 +14,7 @@ const SIGNATURE: &str = include_str!("../../../scripts/fixtures/updater/payload.
 #[test]
 fn plugin_download_verifies_bytes_and_rejects_network_and_signature_failures() {
     let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+    context.package_info_mut().version = "0.1.0".parse().unwrap();
     context.config_mut().plugins.0.insert(
         "updater".into(),
         serde_json::json!({
@@ -28,6 +29,7 @@ fn plugin_download_verifies_bytes_and_rejects_network_and_signature_failures() {
 
     for case in [
         "valid",
+        "wrong-version",
         "corrupt",
         "bad-signature",
         "download-500",
@@ -37,8 +39,13 @@ fn plugin_download_verifies_bytes_and_rejects_network_and_signature_failures() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
+        let version = if case == "wrong-version" {
+            "9.0.0"
+        } else {
+            "0.2.0-alpha.2"
+        };
         let manifest = serde_json::to_vec(&serde_json::json!({
-            "version": "9.0.0",
+            "version": version,
             "notes": "Download verification only",
             "platforms": {(if cfg!(target_os = "windows") { "windows-x86_64" } else { "linux-x86_64" }): {
                 "url": format!("{origin}/payload"),
@@ -115,11 +122,15 @@ fn plugin_download_verifies_bytes_and_rejects_network_and_signature_failures() {
                 return;
             }
             let update = checked.unwrap().expect("newer signed fixture");
-            assert_eq!(update.version, "9.0.0");
+            assert_eq!(update.version, version);
             // Never call install: this verifies the real plugin's HTTP/signature path only.
             let downloaded = update.download(|_, _| {}, || {}).await;
             match case {
                 "valid" => assert_eq!(downloaded.unwrap(), PAYLOAD),
+                "wrong-version" => assert!(matches!(
+                    downloaded,
+                    Err(Error::SignedVersionMismatch { .. })
+                )),
                 "corrupt" => assert!(matches!(downloaded, Err(Error::Minisign(_)))),
                 "bad-signature" => assert!(matches!(downloaded, Err(Error::Base64(_)))),
                 "download-500" => assert!(matches!(downloaded, Err(Error::Network(_)))),

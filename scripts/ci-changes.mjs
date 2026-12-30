@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 export const requiresBuild = files => files.some(file => !(
   file === 'README.md' || file === 'AGENTS.md'
-  || (file.startsWith('docs/') && (file.endsWith('.md') || file.startsWith('docs/vendor/')))
+  || (file.startsWith('docs/') && file.endsWith('.md'))
 ));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

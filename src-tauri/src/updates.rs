@@ -1,3 +1,4 @@
+use crate::deploy::hash_bytes as hash;
 use crate::{
     deploy,
     error::{AppError, Result},
@@ -5,7 +6,6 @@ use crate::{
 };
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::{
     io::Read,
     sync::{
@@ -111,9 +111,6 @@ fn release_url(value: &str, version: Option<&Version>) -> Result<()> {
         return Err(error("update_metadata"));
     }
     Ok(())
-}
-fn hash(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
 }
 fn digest(asset: &ReleaseAsset) -> Result<&str> {
     asset

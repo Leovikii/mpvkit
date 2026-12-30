@@ -70,27 +70,21 @@ pub fn save(
     let manifest_path = root.join(".mpvkit/install.json");
     let state_hash = deploy::file_hash(&state_path)?;
     let manifest_hash = deploy::file_hash(&manifest_path)?;
-    let saved = read(root)?.ok_or_else(|| error("not_installed", "环境尚未安装。"))?;
-    if saved.generation != generation || saved.revision != expected_revision {
+    let state = crate::config::portable::read_state(root)?;
+    let manifest = deploy::status(root)?
+        .manifest
+        .ok_or_else(|| error("not_installed", "环境尚未安装。"))?;
+    if manifest.installation_id != generation || state.revision != expected_revision {
         return Err(error(
             "preference_stale",
             "设置已变化，请重新打开播放器后保存。",
         ));
     }
-    let mut settings = crate::config::read(root)?;
+    let mut settings = state.settings;
     update.apply(&mut settings);
     let mut plan = crate::config::prepare_portable(root, settings, false)?;
     plan.guard(state_path, state_hash);
     plan.guard(manifest_path, manifest_hash);
-    if deploy::status(root)?
-        .manifest
-        .is_none_or(|m| m.installation_id != generation)
-    {
-        return Err(error(
-            "preference_stale",
-            "安装或设置已变化，请重新打开播放器。",
-        ));
-    }
     let applied = deploy::execute(plan)?;
     let result = read(root)?.ok_or_else(|| error("preference_invalid", "设置记录不可用。"))?;
     if applied
