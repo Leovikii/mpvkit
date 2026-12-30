@@ -1,47 +1,78 @@
+<div align="center">
+
+<img src="src-tauri/icons/icon.png" alt="MpvKit" width="84" height="84" />
+
 # MpvKit
 
-A simple interface for installing, configuring and updating MPV on **Windows x64** and **Arch Linux / CachyOS x86_64 (KDE Wayland)**.
+A clean, lightweight desktop manager for installing, configuring, and updating **MPV** on **Windows x64** and **Arch Linux / CachyOS x86_64 (KDE Wayland)**.
 
-See [what changed in 0.2.1](docs/v0.2.1/notes.md) or [download the latest release](https://github.com/Leovikii/mpvkit/releases/latest).
+[![Latest Release](https://img.shields.io/github/v/release/Leovikii/mpvkit?label=release&color=8839EF&style=flat-square)](https://github.com/Leovikii/mpvkit/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Arch%20Wayland-4c4f69?style=flat-square)](#installation)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-4c4f69?style=flat-square)](COPYING.md)
+
+[Download Latest](https://github.com/Leovikii/mpvkit/releases/latest) &nbsp;|&nbsp; [Preset Design](docs/presets.md)
+
+</div>
+
+## Preview
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/assets/preview-configuration.png" alt="Configuration page (Dark)" width="320" /><br /><sub>Configuration (Dark)</sub></td>
+    <td align="center"><img src="docs/assets/preview-settings.png" alt="Settings page (Light)" width="320" /><br /><sub>Settings (Light)</sub></td>
+  </tr>
+</table>
 
 ## Features
 
-- Edit playback settings before installation in a narrow two-page interface.
-- See preset updates and reapply configuration manually while keeping your playback choices.
-- Install configuration and playback extras together; manage system MPV in Settings.
-- Three playback presets, HDR options, naturally sorted folder playlists, subtitle discovery and playback resume.
-- Save quality, HDR, autoplay and end behavior directly from the player menu.
-- Preview configuration changes and protect manual edits when saving. Confirmed full removal deletes the entire MPV configuration folder; removing system MPV is optional.
-- Simplified Chinese and English, with system, light and dark themes.
+- **One-click setup**: Installs system MPV via native package managers alongside curated playback extras (`uosc`, `thumbfast`, and `LXGW WenKai Screen`).
+- **Curated playback presets**: Choose between Power saving, Balanced, and High quality, with HDR Auto, natural-order folder playlists, external subtitle discovery, and playback resume.
+- **Live player menu**: Switch quality, HDR, autoplay, and end-of-playback behavior directly inside MPV's menu—changes apply immediately and persist automatically.
+- **Safe configuration management**: Previews every change before writing, preserves manual edits outside the managed section, and supports clean full removal.
+- **Native desktop experience**: Simplified Chinese and English UI with System, Light, and Dark modes, Windows Mica, and KDE Wayland blur support.
 
-See [Preset Design](docs/presets.md) for defaults and configuration choices.
+For preset details and trade-offs, see [Preset Design](docs/presets.md).
 
 ## Installation
 
-Download packages from [Releases](https://github.com/Leovikii/mpvkit/releases). Preview builds are marked **Pre-release**.
+Download the package for your system from [GitHub Releases](https://github.com/Leovikii/mpvkit/releases/latest).
 
-**Windows:** Download `MpvKit_<version>_x64-setup.exe` from [Releases](https://github.com/Leovikii/mpvkit/releases) and run it to install for the current user. Edit your settings on **Configuration**, then choose **Install all**. Core management uses WinGet and requires Windows App Installer.
+### Windows x64
 
-**Arch Linux / CachyOS:** Download `mpvkit-bin-0.2.1-1-x86_64.pkg.tar.zst` from Releases and install it with Pacman.
+1. Download `MpvKit_<version>_x64-setup.exe` from [Releases](https://github.com/Leovikii/mpvkit/releases/latest) and run it to install for the current user.
+2. Requires **Windows App Installer (WinGet)** for managing system MPV.
+
+### Arch Linux / CachyOS x86_64 (KDE Wayland)
+
+1. Download `mpvkit-bin-<version>-1-x86_64.pkg.tar.zst` from [Releases](https://github.com/Leovikii/mpvkit/releases/latest).
+2. Install with Pacman:
 
 ```sh
-sudo pacman -U ./mpvkit-bin-0.2.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./mpvkit-bin-<version>-1-x86_64.pkg.tar.zst
 ```
 
-Launch MpvKit from the application menu and choose **Install all** on **Configuration**. If MPV is missing, MpvKit opens a native terminal for Pacman first; package operations require polkit authorization. For future app updates, open **Settings → Check for updates**. MpvKit downloads and verifies the package, shows the installation preview, then requests system authorization for Pacman. Regular `pacman -Syu` does not update this locally installed package.
+> Direct upgrades and configuration migration are supported from **v0.2.0 stable** onward. Earlier alpha, beta, and RC builds are not supported.
 
-In **Settings**, choosing **Install** or **Update** for MPV opens the system package manager directly. Follow the prompts in its terminal. **Uninstall** asks for confirmation and keeps your configuration.
+## Usage
 
-When saving, expand **View configuration contents** to inspect the files before confirming. On Windows, **Download and install** downloads and verifies the app update, then starts installation automatically. Preview updates require **Include preview releases**. Linux app updates require a system installation managed by Pacman. Successful app updates request an automatic restart.
+### 1. First-time Setup (**Configuration**)
 
-Packages use Tauri update signatures. Custom systems requiring signed local packages also need a trusted OpenPGP signature. Each [release](https://github.com/Leovikii/mpvkit/releases) includes checksums for its downloads.
+- Pick a **Quality** preset (**Balanced** is recommended for everyday use).
+- Click **Install all**. If MPV is missing, MpvKit opens your system package manager (`WinGet` or `Pacman`) first, then installs the configuration and playback extras.
+- Open videos with system MPV as usual—MpvKit never overrides your default player automatically.
 
-With preset 6, MPV finds external subtitles such as `episode.JPSC.ass` and `episode.en.srt` for `episode.mkv`. Existing users can choose **Reapply configuration** to enable this behavior. Review the preview first. Reapplying replaces manual edits in preset files without a backup.
+### 2. Daily Playback (Inside **MPV**)
 
-If the preset is newer than your copy of MpvKit, update the app before saving, repairing or reapplying the configuration. Playback menu changes cannot be saved until then.
+- Right-click the video or click the **More** (`⋯`) button in the player bar to switch **Quality**, **HDR**, **Speed**, **Autoplay**, and **When finished**.
+- Changes to Quality, HDR, Autoplay, and When finished take effect immediately and are saved as your new defaults.
 
-After saving your settings, open media with system MPV as usual. MpvKit does not change your default player.
+### 3. Managing MPV & Updates (**Settings**)
+
+- **Display language & Appearance mode**: Follow your system or switch manually between Simplified Chinese / English and Light / Dark modes.
+- **MPV**: Click **Install** or **Update** to launch your native package manager directly, **Default apps** to open system file associations, or **Uninstall** to remove MPV while keeping your configuration.
+- **Application updates**: MpvKit checks for updates automatically and lets you update in-app (toggle **Include preview releases** to receive pre-release builds). On Windows, **Download and install** handles everything in one confirmation; on Arch Linux, review the Pacman preview and authorize when prompted.
+- **Updating presets & uninstalling**: When a new version includes preset changes, click **Reapply configuration** on the **Configuration** page to review and apply them. **Uninstall all** removes the MPV configuration folder after confirmation (removing system MPV is optional).
 
 ## License
 
-[GPL-3.0-or-later](COPYING.md). Third-party components, fonts and dependencies retain their own licenses and notices.
+[GPL-3.0-or-later](COPYING.md). Third-party components, fonts, and dependencies retain their own licenses and notices.
