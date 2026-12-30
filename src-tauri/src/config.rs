@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 // One revision for the complete preset; UI-only changes do not increment it.
-pub const PRESET_REVISION: u32 = 5;
+pub const PRESET_REVISION: u32 = 6;
 
 mod menu;
 pub use menu::Language;
@@ -147,7 +147,7 @@ fn base_files(player: &Path, settings: &Settings, language: Language) -> Result<
     conf.push_str("input-builtin-bindings=no\nvideo-sync=audio\ninterpolation=no\nsub-font=LXGW WenKai Screen\nsave-position-on-quit=yes\nwatch-later-options=start\nresume-playback=yes\nwatch-later-directory=~~/watch_later\n");
     // Desktop MPV waits for its first file, then lets keep-open decide what happens at EOF.
     conf.push_str(
-        "idle=once\ndirectory-filter-types=video,audio\ndirectory-mode=ignore\nsub-auto=exact\n",
+        "idle=once\ndirectory-filter-types=video,audio\ndirectory-mode=ignore\nsub-auto=fuzzy\n",
     );
     // Append individual paths so the same config works with Windows and Unix separators.
     for directory in ["sub", "subs", "subtitle", "subtitles"] {
@@ -284,6 +284,76 @@ pub(crate) fn manager_settings(root: &Path, mut draft: Settings) -> Result<Setti
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "requires real mpv"]
+    fn discovers_external_subtitles_with_suffixes() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let player = std::env::var_os("MPVKIT_REAL_MPV")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| "mpv".into());
+        let files = generate(root, &player, &Settings::default()).unwrap();
+        std::fs::write(
+            root.join("mpv.conf"),
+            &files.iter().find(|f| f.path == "mpv.conf").unwrap().bytes,
+        )
+        .unwrap();
+        std::fs::write(root.join("episode.ppm"), b"P6\n1 1\n255\nabc").unwrap();
+        for name in [
+            "episode.JPSC.ass",
+            "episode.JPTC.ass",
+            "episode.en.srt",
+            "other.en.srt",
+        ] {
+            let content = if name.ends_with(".ass") {
+                "[Script Info]\nScriptType: v4.00+\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Test\n"
+            } else {
+                "1\n00:00:00,000 --> 00:00:01,000\nTest\n"
+            };
+            std::fs::write(root.join(name), content).unwrap();
+        }
+        std::fs::write(
+            root.join("probe.lua"),
+            r#"mp.register_event("file-loaded",function()
+            for _,t in ipairs(mp.get_property_native("track-list")) do
+                if t.type=="sub" and t.external then print("EXTERNAL="..t["external-filename"]) end
+            end
+            mp.commandv("quit")
+        end)"#,
+        )
+        .unwrap();
+        let output = std::process::Command::new(player)
+            .current_dir(root)
+            .env("PWD", root)
+            .args([
+                "--config-dir=.",
+                "--load-scripts=no",
+                "--script=probe.lua",
+                "--vo=null",
+                "--ao=null",
+                "--terminal=yes",
+                "--idle=no",
+                "--image-display-duration=1",
+            ])
+            .arg(root.join("episode.ppm"))
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let tracks = stdout
+            .lines()
+            .filter(|l| l.contains("EXTERNAL="))
+            .collect::<Vec<_>>();
+        assert!(
+            output.status.success()
+                && tracks.len() == 3
+                && ["JPSC.ass", "JPTC.ass", "en.srt"]
+                    .iter()
+                    .all(|suffix| tracks
+                        .iter()
+                        .any(|line| line.ends_with(&format!("episode.{suffix}")))),
+            "{output:?}"
+        );
+    }
+    #[test]
     fn profiles_reset_all_shared_keys_and_overrides_take_precedence() {
         let root = std::env::temp_dir().join(format!("mpvkit-config-{}", deploy::operation_id()));
         let player = root.join("中文 空格/mpv.exe");
@@ -374,7 +444,7 @@ mod tests {
             "autocreate-playlist=filter\n",
             "directory-filter-types=video,audio\n",
             "directory-mode=ignore\n",
-            "sub-auto=exact\n",
+            "sub-auto=fuzzy\n",
             "sub-file-paths-append=sub\n",
             "sub-file-paths-append=subs\n",
             "sub-file-paths-append=subtitle\n",

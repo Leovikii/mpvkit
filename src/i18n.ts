@@ -3,6 +3,7 @@ export const messages = {
   openLogs: ["打开日志文件夹", "Open logs folder"],
   githubRepository: ["在 GitHub 查看 MpvKit 仓库", "View MpvKit on GitHub"],
   logsUnavailable: ["日志写入不可用，本次操作不受影响。", "Logging is unavailable. Operations are unaffected."],
+
   installWithCore: ["未找到 MPV，将先安装 MPV，再安装播放配置。", "MPV is missing. Install MPV first, then playback configuration."],
   installBundleHint: ["安装播放配置和所需组件。", "Install playback configuration and required components."],
   nativePackageHint: ["在包管理器中完成操作和询问。", "Complete the operation and prompts in the package manager."],
@@ -18,13 +19,14 @@ export const messages = {
   quickInstall: ["一键安装", "Install all"],
   repairInstallation: ["修复安装", "Repair installation"],
   installingComponents: ["正在安装组件…", "Installing components…"],
-  completedItems: ["已完成：{items}", "Completed: {items}"],
+  completedItems: ["已完成", "Completed"],
   partialInstallation: ["MPV 已安装，组件未完成。请重新准备剩余组件。", "MPV is installed; components are incomplete. Prepare the remaining components again."],
   coreUnusable: ["MPV 核心不可用，请检查版本和系统安装状态。", "MPV is unavailable. Check its version and system installation."],
   prepareAgain: ["重新准备", "Prepare again"],
   exitApp: ["退出 MpvKit？", "Exit MpvKit?"],
   executingTask: ["正在执行，请稍候…", "Working, please wait…"],
   mpvAmbiguous: ["发现多个 MPV 安装位置，请核对安装位置后重试。", "Multiple MPV installations found. Check the installation paths and retry."],
+
   appUpdate: ["应用更新", "Application updates"],
   releaseNotes: ["更新日志", "Release notes"],
   previewUpdates: ["接收预览版更新", "Include preview releases"],
@@ -49,18 +51,21 @@ export const messages = {
   updateCancelled: ["授权已取消，未安装。", "Authorization cancelled. Nothing installed."],
   updatePackageFailure: ["安装失败，请检查系统授权及包管理器。", "Installation failed. Check authorization and the package manager."],
   updatePackageUnmanaged: ["请先通过 Pacman 安装 MpvKit。", "Install MpvKit through Pacman first."],
+
   getWinget: ["获取应用安装程序", "Get App Installer"],
   installCore: ["安装", "Install"],
-  manageCore: ["管理", "Manage"],
+  downloadInstall: ["下载并安装", "Download and install"],
+  viewConfig: ["查看配置文件内容", "View configuration contents"],
   linuxCoreManaged: ["由 Pacman 管理", "Managed by Pacman"],
   windowsCoreManaged: ["由 WinGet 管理", "Managed by WinGet"],
   upgradeCore: ["更新", "Update"],
   upToDate: ["暂无更新", "No updates available"],
-  overwriteHint: ["保存将覆盖管理区域内的手改，无历史备份；区域外内容保留。", "Saving replaces edits in the managed section without backup. Other content is kept."],
+  overwriteHint: ["将覆盖管理区内的手改，无备份。区外内容保留。", "Managed edits will be overwritten without backup. Other content stays."],
   wingetMissing: ["未找到 WinGet，请安装或更新 Microsoft 应用安装程序后重试。", "WinGet is unavailable. Install or update Microsoft App Installer, then retry."],
-  wingetFailure: ["WinGet 操作未完成，请检查系统授权、源、网络和安装状态后重试。", "WinGet did not complete. Check administrator approval, sources, network and installation status, then retry."],
+  wingetFailure: ["WinGet 未完成。请检查授权、源、网络和安装状态后重试。", "WinGet failed. Check permissions, sources, network and install status, then retry."],
   discardDraft: ["未保存的配置将丢失。", "Unsaved configuration will be lost."],
   discardAndClose: ["放弃并退出", "Discard and exit"],
+
   saveConfig: ["保存配置", "Save configuration"],
   configFile: ["配置文件", "Configuration file"],
   retainedFile: ["保留", "Retained"],
@@ -87,24 +92,21 @@ export const messages = {
   thumbnails: ["进度缩略图", "Seek thumbnails"],
   subtitleFontRole: ["字幕字体", "Subtitle font"],
   uninstallCore: ["卸载核心", "Uninstall core"],
-  uninstallCoreHint: ["通过系统包管理器卸载 MPV，其他使用该核心的程序也会受影响。配置保留；可能需要系统授权。", "Uninstall MPV with the system package manager. Other applications using it are affected. Configuration is retained; system authorization may be required."],
+  uninstallCoreHint: ["通过系统包管理器卸载 MPV，保留配置。依赖 MPV 的程序会受影响，可能需要系统授权。", "The system package manager will remove MPV and keep settings. This affects other apps using MPV and may require authorization."],
   reapplyConfig: ["重新应用配置","Reapply configuration"],
+  newerPreset: ["此预设需要更新版本的 MpvKit。请先更新应用。","This preset requires a newer version of MpvKit. Update the app first."],
   presetUpdated: ["预设已更新","Preset updated"],
   presetUnapplied: ["可重新应用配置","Configuration can be reapplied"],
   reapplyConfigHint: ["按当前设置覆盖配置手改，无备份。", "Replaces manual configuration edits using current settings. No backup."],
-  manualConfig: ["配置已有手动修改；此处显示上次保存的设置。", "Configuration was edited manually; these are the last saved settings."],
+  manualConfig: ["配置已手改，当前显示上次保存值。", "Manual edits detected. Showing last saved settings."],
   beforeConfig: ["修改前", "Before"],
   afterConfig: ["修改后", "After"],
   subtitleFont: ["霞鹜文楷屏幕阅读版", "LXGW WenKai Screen"],
 
-
   working: ["处理中…","Working…"],
   packageInterrupted: ["包管理器窗口已提前关闭，未收到结果。", "Package manager window closed before reporting a result."],
   settings: ["设置","Settings"],
-
-
   advanced: ["高级选项", "Advanced options"],
-
   extras: ["播放增强", "Playback extras"],
   ready: ["已就绪", "Ready"],
   missing: ["需要修复", "Needs repair"],
@@ -122,15 +124,18 @@ export const messages = {
   done: ["操作完成。", "Done."],
   needPlayer: ["请先安装播放器。", "Install the player to continue."],
   downloadCancelled: ["已取消，安装未改变。", "Cancelled. Your installation was not changed."],
+
   quality: ["画质","Quality"],
   balanced: ["均衡", "Balanced"],
   powerSaving: ["节能","Power saving"],
   highQuality: ["高画质", "High quality"],
-  defaultApps: ["设置默认应用", "Open Default apps"],
+  defaultApps: ["默认应用", "Default apps"],
+
   recoverHint: ["恢复上次未完成的操作。", "Recover the unfinished operation."],
   recover: ["恢复操作","Recover"],
   recovery: ["需要恢复", "Recovery required"],
   uninstall: ["一键卸载", "Uninstall all"],
+
   uiLanguage: ["界面语言", "Display language"],
   system: ["跟随系统", "Use system setting"],
   theme: ["明暗模式", "Appearance mode"],
@@ -138,11 +143,11 @@ export const messages = {
   dark: ["深色", "Dark"],
   webOnly: ["网页模式无法操作本机，请使用桌面应用。", "Local operations require the desktop app."],
   loading: ["正在检查…", "Checking…"],
-  operationFailed: ["操作未完成。请查看详情后重试。", "The operation could not complete. Check the details and try again."],
-  networkError: ["下载失败。请检查网络后重试。", "Download failed. Check your connection and try again."],
+
+  operationFailed: ["操作失败，请查看详情后重试。", "Operation failed. Check the details and retry."],
+  networkError: ["下载失败，请检查网络。", "Download failed. Check your connection and try again."],
   stale: ["状态已变化，请重新预览。", "The state changed. Review a new preview."],
   invalidPath: ["无法使用配置目录，请检查路径。", "Configuration path is unavailable. Check the directory."],
-
 } as const;
 export type Key = keyof typeof messages;
 export type Locale = "zh-Hans" | "en";
@@ -160,6 +165,7 @@ export function translator(locale: Locale) {
 }
 export function errorKey(error: unknown): Key {
   const code = (error as {code?: string})?.code ?? "";
+  if (code === "newer_preset") return "newerPreset";
   if (code === "installation_partial") return "partialInstallation";
   if (code === "core_unusable") return "coreUnusable";
   if (code === "mpv_ambiguous") return "mpvAmbiguous";
@@ -174,6 +180,6 @@ export function errorKey(error: unknown): Key {
   if (code.includes("conflict")) return "conflict";
   if (code === "components_required" || code === "not_installed") return "needPlayer";
   if (code.includes("download") || code.includes("network")) return "networkError";
-  if (code.includes("path") || code.includes("target_root")) return "invalidPath";
+  if (["config_path", "duplicate_path", "helper_path", "local_path_required", "mpv_path", "path_unavailable", "reserved_path", "unsafe_path", "unsafe_relative_path", "unsafe_target_root", "user_path"].includes(code)) return "invalidPath";
   return "operationFailed";
 }

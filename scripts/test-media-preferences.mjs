@@ -1,3 +1,4 @@
+import { verifyFFmpeg } from "./fixtures/ffmpeg.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,7 +9,7 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'mpvkit-v015-tracks-'));
 const ffmpeg=process.env.MPVKIT_FFMPEG,mpv=process.env.MPVKIT_REAL_MPV;
 assert(ffmpeg&&mpv,'Set MPVKIT_FFMPEG and MPVKIT_REAL_MPV');
 const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
-assert.equal(hash(ffmpeg),'7491af2d1d44f695d7c169db5f12b51d61667d585619dea75d3a0fc96215a5f1');
+verifyFFmpeg(hash(ffmpeg));
 const config=process.env.MPVKIT_TEST_CONFIG;
 assert(config&&path.isAbsolute(config),'Set an absolute MPVKIT_TEST_CONFIG');
 assert.equal(hash(mpv),process.env.MPVKIT_CORE_SHA256,'Explicitly verified system core bytes');

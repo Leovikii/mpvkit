@@ -93,11 +93,10 @@ fn main() {
             commands::open_app_installer,
             commands::read_settings,
             commands::preview_settings,
-            commands::preview_configuration,
             commands::component_sources,
             commands::cancel_component_download,
             commands::preview_install,
-            commands::preview_maintenance,
+            commands::preview_recovery,
             commands::apply_deployment,
             commands::discard_deployment
         ])

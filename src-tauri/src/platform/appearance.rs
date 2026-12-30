@@ -107,7 +107,7 @@ fn native(hwnd: HWND, dark: bool, allowed: bool, high_contrast: bool) -> bool {
 }
 
 pub fn apply(window: &tauri::WebviewWindow) -> Appearance {
-    let environment = desktop::environment();
+    let environment = desktop::environment(Vec::new());
     // Invalid preference files must remain visible/recoverable, not prevent the window opening.
     let settings = super::default_root()
         .and_then(|root| crate::app_settings::read(&root))
@@ -164,7 +164,7 @@ mod tests {
 
     #[test]
     fn hidden_native_window_supports_material_and_caption_fallback_without_focus() {
-        if !desktop::environment().material_allowed {
+        if !desktop::environment(Vec::new()).material_allowed {
             return;
         }
         let class: Vec<u16> = "STATIC\0".encode_utf16().collect();

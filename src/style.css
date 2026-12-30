@@ -1,13 +1,29 @@
-:root { color-scheme: light dark; }
+:root {
+  color-scheme: light dark;
+  --surface-card: #fff;
+  --surface-code: #f5f5f5;
+  --border-subtle: #00000014;
+}
+html:root[data-mantine-color-scheme='dark'] {
+  --mantine-color-brand-light: rgba(203, 166, 247, 0.14);
+  --mantine-color-brand-light-hover: rgba(203, 166, 247, 0.20);
+  --mantine-color-brand-light-color: #CBA6F7;
+  --mantine-color-gray-light: rgba(255, 255, 255, 0.08);
+  --mantine-color-gray-light-hover: rgba(255, 255, 255, 0.12);
+  --mantine-color-gray-light-color: #c9c9c9;
+  --surface-card: #2d2d2d;
+  --surface-code: #191919;
+  --border-subtle: #ffffff1f;
+}
 [data-mantine-color-scheme='light'] .mantine-AppShell-root,[data-mantine-color-scheme='light'] .mantine-Modal-root { --mantine-color-dimmed: #626262; }
 [data-mantine-color-scheme='dark'] .mantine-AppShell-root,[data-mantine-color-scheme='dark'] .mantine-Modal-root { --mantine-color-dimmed: #b4b4b4; }
-body { margin: 0; overflow: hidden; }
+body { background: transparent; margin: 0; overflow: hidden; }
 .mantine-AppShell-root { background: #f3f3f3; min-height: 100dvh; }
 .page-surface { position: relative; height: 100dvh; overflow: hidden; }
 .page-content { position:absolute; inset:0; display:flex; flex-direction:column; min-height:0; }
 .page-scroll { flex:1; min-height:0; }
 .page-padding { padding:24px; }
-.page-padding > * { max-width:720px; }
+.page-padding > *, .save-bar > div { max-width:720px; margin-inline:auto; }
 .mantine-ScrollArea-scrollbar { padding:2px; }
 .mantine-ScrollArea-thumb { background:var(--mantine-color-dimmed); opacity:0.6; }
 .mantine-ScrollArea-scrollbar:hover .mantine-ScrollArea-thumb { opacity:1; }
@@ -15,29 +31,26 @@ body { margin: 0; overflow: hidden; }
 .mantine-Button-inner { height:auto; }
 /* Auto-height buttons need the full line box, including CJK glyphs and Latin descenders. */
 .mantine-Button-label { height:auto; line-height:1.5; text-box-trim:none; white-space:normal; }
-.save-bar { flex-shrink:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:12px 24px; border-top:1px solid var(--mantine-color-default-border); }
+.save-bar > div { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.save-bar { background:var(--surface-card); flex-shrink:0; padding:12px 24px; border-top:1px solid var(--mantine-color-default-border); }
 @media (max-width:520px) { .page-padding { padding:24px 16px; } .save-bar { padding-inline:16px; } }
 .setting-row .mantine-Text-root { overflow-wrap:anywhere; }
-.page-surface .mantine-Paper-root { background: #fff; border-color: #00000012; }
+.page-surface .mantine-Paper-root { background: var(--surface-card); border-color: var(--border-subtle); }
 .setting-row { padding: 16px; min-height: 64px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
-.setting-row + .setting-row,[data-enhancements] [data-component] + [data-component],.mantine-Paper-root > .mantine-Accordion-root:not(:first-child) { border-top: 1px solid #0000000d; }
-.row-control { display:flex; justify-content:flex-end; flex-shrink:0; max-width:100%; margin-inline-start:auto; }
+.setting-row + .setting-row,[data-enhancements] [data-component] + [data-component],.mantine-Paper-root > .mantine-Accordion-root:not(:first-child) { border-top: 1px solid var(--border-subtle); }
+.row-control { min-width:0; display:flex; justify-content:flex-end; flex-shrink:0; max-width:100%; margin-inline-start:auto; }
 .mantine-Accordion-item { border-bottom: 0; }
 .mantine-Accordion-control { min-height: 56px; padding: 0 16px; }
 .mantine-Accordion-label { padding: 14px 0; }
 .mantine-Accordion-content { padding: 8px 16px 16px; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; padding: 12px; background: #00000005; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; padding: 12px; background:var(--surface-code); border:1px solid var(--border-subtle); border-radius:4px; }
 a { color: var(--mantine-color-anchor); }
 [data-mantine-color-scheme='dark'] .mantine-AppShell-root { background: #202020; }
-[data-mantine-color-scheme='dark'] .page-surface .mantine-Paper-root { background: #2d2d2d; border-color: #ffffff0c; }
-[data-mantine-color-scheme='dark'] .setting-row + .setting-row,[data-mantine-color-scheme='dark'] [data-enhancements] [data-component] + [data-component],[data-mantine-color-scheme='dark'] .mantine-Paper-root > .mantine-Accordion-root:not(:first-child) { border-color: #ffffff0a; }
 @media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation-duration: 0s !important; transition-duration: 0s !important; } }
 
-body { background: transparent; }
 .page-heading { margin-bottom:24px; gap:8px; }
-.page-heading h1 { font-size:28px; font-weight:600; }
+.page-heading h1 { margin-right:auto; font-size:28px; font-weight:600; }
 .section { margin-bottom:16px; }
-.row-control { min-width:0; }
 .row-control .mantine-NativeSelect-root { width:13rem; max-width:100%; }
 .setting-row > :first-child { flex:1 1 10rem; min-width:min(100%,10rem); }
 .actions { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
@@ -49,31 +62,30 @@ body { background: transparent; }
 .changes li { display:flex; flex-direction:column; gap:4px; padding:8px 0; }
 .changes span { color:var(--mantine-color-dimmed); font-size:12px; }
 
-.update-dialog-content { display:flex; flex-direction:column; overflow:hidden; }
-.update-dialog-header { flex-shrink:0; padding:20px 24px 12px; }
-.update-dialog-title { font-size:20px; font-weight:600; }
-.update-dialog-body { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
-.update-dialog-scroll { min-height:0; }
-.update-dialog-padding { padding:8px 24px 24px; }
-.update-notes { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; margin:0; border:1px solid var(--mantine-color-default-border); border-radius:4px; }
+.update-notes { font:inherit; margin:0; }
 
 /* Dialog surfaces and spacing are independent of page cards. */
 .dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px; }
 .task-dialog-content { display:flex; flex-direction:column; overflow:hidden; }
-.task-dialog-content .mantine-Modal-header { flex-shrink:0; }
+.mantine-Modal-title { font-size:18px; font-weight:600; }
+.task-dialog-content .mantine-Modal-header { flex-shrink:0; padding:16px; }
 .task-dialog-body { display:flex; flex-direction:column; min-height:0; overflow:hidden; padding:0; }
 .task-dialog-scroll { min-height:0; }
 .task-dialog-padding { padding:0 16px 16px; }
 .task-footer { flex-shrink:0; padding:16px; border-top:1px solid var(--mantine-color-default-border); background:var(--mantine-color-body); }
 .task-progress { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
-.update-dialog-actions { padding:0; border:0; background:transparent; }
 
 .app-shell[data-material="true"] { background:transparent; }
-.page-heading h1 { margin-right:auto; }
-.save-bar > .mantine-Group-root { margin-left:auto; }
-.settings-links { padding:4px 16px; }
+.app-shell[data-material="true"][data-high-contrast="false"] :is(.mantine-Paper-root,.save-bar) {
+  background:color-mix(in srgb,var(--surface-card) 78%,transparent);
+}
+.mantine-Badge-root { text-transform:none; max-width:100%; }
+.mantine-Badge-label { overflow:hidden; text-overflow:ellipsis; }
+.save-bar > div > .mantine-Group-root { margin-left:auto; }
 .page-surface .actions { justify-content:flex-end; }
 
-[data-mantine-color-scheme='dark'] .app-shell[data-material="true"] { background:transparent; }
-@media (forced-colors: active) { .page-surface { background:Canvas !important; color:CanvasText; } .page-surface .mantine-Paper-root,.task-footer { background:Canvas !important; color:CanvasText; border:1px solid CanvasText; } }
-@media (forced-colors: active) { .mantine-ScrollArea-thumb { background:ButtonText; opacity:1; } }
+@media (forced-colors: active) {
+  .page-surface { background:Canvas; color:CanvasText; }
+  .page-surface .mantine-Paper-root,.task-footer,.save-bar,.mantine-Badge-root,pre { background:Canvas !important; color:CanvasText; border:1px solid CanvasText; }
+  .mantine-ScrollArea-thumb { background:ButtonText; opacity:1; }
+}

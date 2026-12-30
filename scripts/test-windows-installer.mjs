@@ -12,8 +12,8 @@ if (candidateMode) {
 }
 const template = fs.readFileSync('packaging/windows/installer.nsi', 'utf8').replaceAll('\r\n', '\n');
 const directory = path.resolve('.local/rc1-installer-' + Date.now()); fs.mkdirSync(directory, {recursive:true});
-const compiler = path.join(process.env.LOCALAPPDATA, 'tauri/NSIS/makensis.exe');
-const plugins = path.join(process.env.LOCALAPPDATA, 'tauri/NSIS/Plugins/x86-unicode/additional');
+const compiler = path.join(process.env.LOCALAPPDATA, 'tauri/NSIS-3.13/makensis.exe');
+const plugins = path.join(process.env.LOCALAPPDATA, 'tauri/NSIS-plugins/nsis_tauri_utils-0.6.1/Plugins/x86-unicode');
 const write = (name, text) => fs.writeFileSync(path.join(directory, name), text);
 const compile = name => execFileSync(compiler, ['/V2', '/INPUTCHARSET', 'UTF8', path.join(directory, name)], {encoding:'utf8'});
 write('launcher.nsi', `Unicode true
@@ -40,6 +40,8 @@ RequestExecutionLevel user
 Name "MpvKit installer probe"
 OutFile "${directory}\\probe.exe"
 Var PassiveMode
+Var InstallerArgs
+Var LaunchArgs
 Var ShowFinishPage
 Var NoShortcutMode
 Var UpdateMode
@@ -144,7 +146,7 @@ if (candidateMode) {
  const installRoot=path.join(process.env.LOCALAPPDATA,'Programs','MpvKit');
  const executable=path.join(installRoot,'mpvkit.exe');
  const uninstall=path.join(installRoot,'uninstall.exe');
- const previous=path.join(directory,'MpvKit_0.2.0-rc.1_x64-setup.exe');
+ const previous=path.join(directory,'MpvKit_0.2.0_x64-setup.exe');
  const fingerprint=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
  const start=(image,args=[])=>spawn(image,args,{stdio:'ignore',windowsHide:args.includes('/S')});
  async function finish(child,label) {
@@ -168,8 +170,8 @@ if (candidateMode) {
  assert(!fs.existsSync(installRoot),'candidate tests need a clean hosted runner');
  assert(fs.existsSync(candidate+'.sig'),'updater signature is required');
  execFileSync('curl.exe',['--fail','--silent','--show-error','--location','--max-time','90','--output',previous,
-  'https://github.com/Leovikii/mpvkit/releases/download/v0.2.0-rc.1/MpvKit_0.2.0-rc.1_x64-setup.exe']);
- assert.equal(fingerprint(previous),'fd61ac7aa6eec297a934e976cc674a7f6ffeec93a40205b6c836b03b94e9c2f7');
+  'https://github.com/Leovikii/mpvkit/releases/download/v0.2.0/MpvKit_0.2.0_x64-setup.exe']);
+ assert.equal(fingerprint(previous),'17c22fdfab547b43c412892a59451c416707e50bb5ad277433c1e1a622c4bc9e');
  const fresh=start(candidate);
  try {
   await wait(()=>fresh.exitCode===null&&controls(fresh.pid,'read',candidate).some(item=>/启动 MpvKit|Launch MpvKit/.test(item.text)),

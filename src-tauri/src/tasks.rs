@@ -10,7 +10,7 @@ use std::{path::PathBuf, sync::atomic::AtomicBool, time::Instant};
 #[serde(rename_all = "camelCase")]
 pub struct Preview {
     #[serde(flatten)]
-    pub files: setup::ChangePreview,
+    pub files: deploy::DeploymentPreview,
     pub needs_core: bool,
     pub kind: &'static str,
     pub core_action: Option<String>,
@@ -60,17 +60,14 @@ pub enum Plan {
         created: Instant,
     },
 }
-fn empty(id: String, root: PathBuf) -> setup::ChangePreview {
-    setup::ChangePreview {
-        files: deploy::DeploymentPreview {
-            id,
-            root,
-            changes: vec![],
-            conflicts: vec![],
-            configuration_diffs: vec![],
-            no_changes: false,
-        },
-        retained: vec![],
+fn empty(id: String, root: PathBuf) -> deploy::DeploymentPreview {
+    deploy::DeploymentPreview {
+        id,
+        root,
+        changes: vec![],
+        conflicts: vec![],
+        configuration_diffs: vec![],
+        no_changes: false,
     }
 }
 impl Plan {
@@ -82,14 +79,14 @@ impl Plan {
                 reapply,
                 ..
             } => Preview {
-                files: setup::files_only_preview(files),
+                files: files.preview.clone(),
                 needs_core: *needs_core,
                 kind: if *reapply { "reapply" } else { "install" },
                 core_action: needs_core.then(|| "install".into()),
             },
             Self::Remove { id, files } => {
                 let mut preview = empty(id.clone(), files.root.clone());
-                preview.files.changes = files
+                preview.changes = files
                     .paths()
                     .into_iter()
                     .map(|path| deploy::Change {
@@ -149,8 +146,8 @@ pub fn prepare_install(
         ));
     }
     let player = config::player_path(root)?;
-    let configuration =
-        config::portable::preview_mode(root, &settings, true, reapply, Some(language))?;
+    let generated = config::portable::installation_files(root, &settings, reapply, language)?;
+    let configuration = config::portable::preview_files(root, &generated, true)?;
     let selected: Vec<_> = components::ASSETS
         .iter()
         .filter(|asset| {
@@ -162,9 +159,7 @@ pub fn prepare_install(
         .map(|a| a.id.into())
         .collect();
     let mut payloads = components::license_materials();
-    payloads.extend(config::portable::installation_files(
-        root, &settings, reapply, language,
-    )?);
+    payloads.extend(generated);
     let versions = components::ASSETS
         .iter()
         .filter(|a| selected.iter().any(|id| id == a.id))
@@ -180,7 +175,6 @@ pub fn prepare_install(
         files.mark_preset()?;
     }
     files.preview.configuration_diffs = configuration
-        .files
         .into_iter()
         .filter(|f| f.before != f.after)
         .map(|f| deploy::ConfigurationDiff {
@@ -189,10 +183,7 @@ pub fn prepare_install(
             after: f.after,
         })
         .collect();
-    if configuration.fingerprint != expected
-        || platform::app_root()? != root
-        || config::portable::fingerprint(root)? != configuration.fingerprint
-    {
+    if platform::app_root()? != root || config::portable::fingerprint(root)? != expected {
         return Err(AppError::new(
             "stale_preview",
             "配置位置或内容已变化。",
@@ -271,8 +262,8 @@ pub fn execute(
     progress: &mut impl FnMut(components::Progress),
 ) -> Result<Outcome> {
     let preview = plan.preview();
-    let _application_lock = deploy::acquire(&platform::default_root()?)?;
-    if platform::app_root()? != preview.files.files.root {
+    let _application_lock = deploy::lock_target(&platform::default_root()?)?;
+    if platform::app_root()? != preview.files.root {
         return Err(AppError::new("stale_preview", "配置位置已变化。", "setup"));
     }
     execute_steps(plan, remove_core, cancel, progress, core_stage)
@@ -285,7 +276,7 @@ fn execute_steps(
     mut core: impl FnMut(&str, &str) -> Stage,
 ) -> Result<Outcome> {
     let preview = plan.preview();
-    let task = preview.files.files.id.clone();
+    let task = preview.files.id.clone();
     let started = Instant::now();
     logging::record(&task, preview.kind, "task", "started", None, None, 0);
     let mut stages = vec![];
@@ -385,6 +376,13 @@ fn execute_steps(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn application_lock_leaves_data_unowned() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("data");
+        let _lock = deploy::lock_target(&root).unwrap();
+        assert!(!root.join(".mpvkit/owner.json").exists());
+    }
     use super::*;
     fn failed_core(_: &str, _: &str) -> Stage {
         Stage {

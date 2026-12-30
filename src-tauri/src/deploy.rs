@@ -82,8 +82,16 @@ fn target(root: &Path, relative: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
+fn digest_hex(digest: sha2::digest::Output<Sha256>) -> String {
+    use std::fmt::Write;
+    let mut text = String::with_capacity(64);
+    for byte in digest {
+        write!(text, "{byte:02x}").expect("writing to a string");
+    }
+    text
+}
 pub fn hash_bytes(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    digest_hex(Sha256::digest(bytes))
 }
 
 pub fn file_hash(path: &Path) -> Result<Option<String>> {
@@ -118,7 +126,7 @@ pub fn file_hash(path: &Path) -> Result<Option<String>> {
         }
         hash.update(&buffer[..size]);
     }
-    Ok(Some(format!("{:x}", hash.finalize())))
+    Ok(Some(digest_hex(hash.finalize())))
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -271,6 +279,12 @@ pub fn default_config_directory() -> String {
     ".".into()
 }
 
+impl InstallManifest {
+    pub fn newer_preset(&self) -> bool {
+        self.preset_revision
+            .is_some_and(|r| r > crate::config::PRESET_REVISION)
+    }
+}
 fn validate_manifest(manifest: &InstallManifest) -> Result<()> {
     if manifest.config_directory != default_config_directory() {
         return Err(error("invalid_state", "配置目录布局不受支持。"));
@@ -380,6 +394,9 @@ fn prepare_files(
         return Err(error("file_limit", "组件文件过多。"));
     }
     let old: Option<InstallManifest> = old_text.as_deref().map(decode).transpose()?;
+    if old.as_ref().is_some_and(InstallManifest::newer_preset) {
+        return Err(error("newer_preset", "预设版本较新，请先更新 MpvKit。"));
+    }
     let owned: BTreeMap<_, _> = old
         .as_ref()
         .map(|m| {
@@ -861,12 +878,6 @@ impl DeploymentPlan {
     }
     pub(crate) fn validate(&self) -> Result<()> {
         validate_plan(self)
-    }
-    #[cfg(test)]
-    pub(crate) fn for_uninstall(mut self) -> Self {
-        self.journal.new_manifest = None;
-        self.preview.no_changes = self.journal.old_manifest.is_none();
-        self
     }
 
     pub(crate) fn guard(&mut self, path: PathBuf, hash: Option<String>) {

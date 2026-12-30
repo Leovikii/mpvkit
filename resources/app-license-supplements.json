@@ -11,10 +11,10 @@
       "evidence": "发布包.cargo_vcs_info.json固定提交的仓库根LICENSE。"
     },
     {
-      "id": "cargo:selectors@0.38.0",
+      "id": "cargo:selectors@0.41.0",
       "file": "selectors-MPL-2.txt",
       "url": "https://www.mozilla.org/media/MPL/2.0/index.txt",
-      "commit": "572ecba2d1600e7c3d490586692a209faf703baa",
+      "commit": "34d25f741765a0bdb894f8271852e633299352d8",
       "size": 16726,
       "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
       "evidence": "发布包lib.rs头部MPL-2.0声明及官方文本；上游提交根目录未附许可证文件。"
@@ -74,37 +74,37 @@
       "evidence": "Linux依赖发布包.cargo_vcs_info.json固定提交的仓库根许可，保留原始字节；未据此宣称完整适用审阅。"
     },
     {
-      "id": "cargo:libappindicator-sys@0.9.0",
+      "id": "cargo:libappindicator-sys@0.10.0",
       "file": "libappindicator-MIT.txt",
-      "url": "https://raw.githubusercontent.com/tauri-apps/libappindicator-rs/eafd1e3682a1247f595410266091e9684021cb6f/LICENSE-MIT",
-      "commit": "eafd1e3682a1247f595410266091e9684021cb6f",
+      "url": "https://raw.githubusercontent.com/tauri-apps/libappindicator-rs/d9cfa26a20f9f1f91869d0253acd7d5adeda9999/LICENSE-MIT",
+      "commit": "d9cfa26a20f9f1f91869d0253acd7d5adeda9999",
       "size": 1109,
       "sha256": "eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b",
       "evidence": "Linux依赖发布包.cargo_vcs_info.json固定提交的仓库根许可，保留原始字节；未据此宣称完整适用审阅。"
     },
     {
-      "id": "cargo:libappindicator-sys@0.9.0",
+      "id": "cargo:libappindicator-sys@0.10.0",
       "file": "libappindicator-Apache-2.txt",
-      "url": "https://raw.githubusercontent.com/tauri-apps/libappindicator-rs/eafd1e3682a1247f595410266091e9684021cb6f/LICENSE-APACHE",
-      "commit": "eafd1e3682a1247f595410266091e9684021cb6f",
+      "url": "https://raw.githubusercontent.com/tauri-apps/libappindicator-rs/d9cfa26a20f9f1f91869d0253acd7d5adeda9999/LICENSE-APACHE",
+      "commit": "d9cfa26a20f9f1f91869d0253acd7d5adeda9999",
       "size": 10847,
       "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
       "evidence": "Linux依赖发布包.cargo_vcs_info.json固定提交的仓库根许可，保留原始字节；未据此宣称完整适用审阅。"
     },
     {
-      "id": "cargo:tauri-plugin@2.6.3",
+      "id": "cargo:tauri-plugin@2.8.1",
       "file": "tauri-plugin-LICENSE_MIT.txt",
-      "url": "https://raw.githubusercontent.com/tauri-apps/tauri/6f6ab1207bb3923c2721fbc67d2fdb1c8deb0c7a/LICENSE_MIT",
-      "commit": "6f6ab1207bb3923c2721fbc67d2fdb1c8deb0c7a",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri/e8a798648533627cda58889c09ec970a47e56dc8/LICENSE-MIT",
+      "commit": "e8a798648533627cda58889c09ec970a47e56dc8",
       "size": 1090,
       "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
       "evidence": "发布包 .cargo_vcs_info.json 固定提交的工作区根许可证原文。"
     },
     {
-      "id": "cargo:tauri-plugin@2.6.3",
+      "id": "cargo:tauri-plugin@2.8.1",
       "file": "tauri-plugin-LICENSE_APACHE-2.0.txt",
-      "url": "https://raw.githubusercontent.com/tauri-apps/tauri/6f6ab1207bb3923c2721fbc67d2fdb1c8deb0c7a/LICENSE_APACHE-2.0",
-      "commit": "6f6ab1207bb3923c2721fbc67d2fdb1c8deb0c7a",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri/e8a798648533627cda58889c09ec970a47e56dc8/LICENSE-APACHE-2.0",
+      "commit": "e8a798648533627cda58889c09ec970a47e56dc8",
       "size": 10174,
       "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
       "evidence": "发布包 .cargo_vcs_info.json 固定提交的工作区根许可证原文。"

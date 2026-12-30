@@ -78,7 +78,7 @@ test('publication creates a public release and uploads the manifest only after v
 });
 
 test('stable releases become latest after their files are uploaded', async t => {
-  const f = publicationFixture(t, '0.2.0');
+  const f = publicationFixture(t, versionCheck());
   await publishRelease(f.options);
   assert.equal(f.created[0].draft, false);
   assert.equal(f.created[0].prerelease, false);

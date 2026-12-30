@@ -69,7 +69,12 @@ pub fn default_root() -> Result<PathBuf> {
 }
 
 pub fn app_root() -> Result<PathBuf> {
-    Ok(super::windows_mpv::config_location()?.directory)
+    Ok(
+        super::windows_mpv::config_location(&super::windows_mpv::player_path(
+            std::path::Path::new(""),
+        )?)?
+        .directory,
+    )
 }
 
 // Check the drive before touching file metadata. Never enumerate mounted volumes.

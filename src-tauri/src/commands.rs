@@ -5,20 +5,35 @@ use crate::{
 use std::sync::Mutex;
 use tauri::State;
 
+fn lock<'a, T>(state: &'a Mutex<T>, phase: &'static str) -> Result<std::sync::MutexGuard<'a, T>> {
+    state
+        .lock()
+        .map_err(|_| AppError::new("state_unavailable", "操作状态不可用，请重启应用。", phase))
+}
+async fn blocking<T: Send + 'static>(
+    phase: &'static str,
+    message: &'static str,
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|_| AppError::new("worker_failed", message, phase))?
+}
+
 enum PendingOperation {
-    Deployment(Box<crate::setup::ChangePlan>),
+    Deployment(Box<crate::deploy::DeploymentPlan>),
     Recovery(Box<crate::deploy::RecoveryPlan>),
     Task(Box<crate::tasks::Plan>),
 }
 
 impl PendingOperation {
-    fn preview(&self) -> crate::setup::ChangePreview {
+    fn id(&self) -> &str {
         match self {
-            Self::Deployment(plan) => plan.preview(),
-            Self::Task(plan) => plan.preview().files,
-            Self::Recovery(plan) => crate::setup::ChangePreview {
-                files: plan.preview.clone(),
-                retained: vec![],
+            Self::Deployment(plan) => &plan.preview.id,
+            Self::Recovery(plan) => &plan.preview.id,
+            Self::Task(plan) => match plan.as_ref() {
+                crate::tasks::Plan::Install { files, .. } => &files.preview.id,
+                crate::tasks::Plan::Core { id, .. } | crate::tasks::Plan::Remove { id, .. } => id,
             },
         }
     }
@@ -28,31 +43,16 @@ impl PendingOperation {
 pub struct PendingDeployment(Mutex<Option<PendingOperation>>);
 
 #[tauri::command]
-pub async fn preview_maintenance(
-    action: String,
+pub async fn preview_recovery(
     state: State<'_, PendingDeployment>,
-) -> Result<crate::setup::ChangePreview> {
+) -> Result<crate::deploy::DeploymentPreview> {
     let root = platform::app_root()?;
-    let operation = tauri::async_runtime::spawn_blocking(move || match action.as_str() {
-        "recover" => crate::deploy::prepare_recovery(&root)
-            .map(Box::new)
-            .map(PendingOperation::Recovery),
-        _ => Err(AppError::new(
-            "invalid_action",
-            "不支持的维护操作。",
-            "deploy",
-        )),
+    let plan = blocking("deploy", "恢复预览异常结束。", move || {
+        crate::deploy::prepare_recovery(&root)
     })
-    .await
-    .map_err(|_| AppError::new("worker_failed", "维护预览异常结束。", "deploy"))??;
-    let preview = operation.preview().clone();
-    *state.0.lock().map_err(|_| {
-        AppError::new(
-            "state_unavailable",
-            "操作状态不可用，请重启应用。",
-            "deploy",
-        )
-    })? = Some(operation);
+    .await?;
+    let preview = plan.preview.clone();
+    *lock(&state.0, "deploy")? = Some(PendingOperation::Recovery(Box::new(plan)));
     Ok(preview)
 }
 
@@ -67,17 +67,8 @@ pub async fn apply_deployment(
 ) -> Result<crate::tasks::Outcome> {
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let operation = {
-        let mut pending = state.0.lock().map_err(|_| {
-            AppError::new(
-                "state_unavailable",
-                "操作状态不可用，请重启应用。",
-                "deploy",
-            )
-        })?;
-        if pending
-            .as_ref()
-            .is_none_or(|op| op.preview().files.id != preview_id)
-        {
+        let mut pending = lock(&state.0, "deploy")?;
+        if pending.as_ref().is_none_or(|op| op.id() != preview_id) {
             return Err(AppError::new(
                 "stale_preview",
                 "没有匹配的部署预览，请重新预览。",
@@ -85,9 +76,7 @@ pub async fn apply_deployment(
             ));
         }
         {
-            let mut current = job.0.lock().map_err(|_| {
-                AppError::new("state_unavailable", "获取状态不可用。", "components")
-            })?;
+            let mut current = lock(&job.0, "components")?;
             if current.is_some() {
                 return Err(AppError::new(
                     "download_busy",
@@ -101,60 +90,54 @@ pub async fn apply_deployment(
     };
     let on_progress =
         on_progress.map(|id| id.channel_on::<_, crate::components::Progress>(webview));
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        let kind = match &operation {
-            PendingOperation::Deployment(_) => "save",
-            PendingOperation::Recovery(_) => "recover",
-            PendingOperation::Task(_) => "task",
-        };
-        let started = std::time::Instant::now();
-        crate::logging::record(&preview_id, kind, "apply", "started", None, None, 0);
-        let result = match operation {
-            PendingOperation::Deployment(plan) => {
-                crate::setup::execute(*plan).map(|_| crate::tasks::Outcome { stages: vec![] })
-            }
-            PendingOperation::Recovery(plan) => {
-                crate::deploy::recover(*plan).map(|_| crate::tasks::Outcome { stages: vec![] })
-            }
-            PendingOperation::Task(plan) => crate::tasks::execute(
-                *plan,
-                remove_core.unwrap_or(false),
-                &cancel,
-                &mut |progress| {
-                    if let Some(channel) = &on_progress {
-                        let _ = channel.send(progress);
-                    }
-                },
-            ),
-        };
-        let status = match &result {
-            Ok(outcome) if outcome.stages.iter().all(|s| s.success) => "success",
-            Ok(_) => "partial",
-            Err(_) => "failed",
-        };
-        crate::logging::record(
-            &preview_id,
-            kind,
-            "apply",
-            status,
-            result.as_ref().err().map(|e| e.code),
-            None,
-            started.elapsed().as_millis() as u64,
-        );
-        result
-    })
-    .await
-    .map_err(|_| {
-        AppError::new(
-            "worker_failed",
-            "维护任务异常结束，请重新检查恢复状态。",
-            "deploy",
-        )
-    });
-    *job.0
-        .lock()
-        .map_err(|_| AppError::new("state_unavailable", "获取状态不可用。", "components"))? = None;
-    result?
+    let result = blocking(
+        "deploy",
+        "维护任务异常结束，请重新检查恢复状态。",
+        move || {
+            let kind = match &operation {
+                PendingOperation::Deployment(_) => "save",
+                PendingOperation::Recovery(_) => "recover",
+                PendingOperation::Task(_) => "task",
+            };
+            let started = std::time::Instant::now();
+            crate::logging::record(&preview_id, kind, "apply", "started", None, None, 0);
+            let result =
+                match operation {
+                    PendingOperation::Deployment(plan) => crate::setup::execute(*plan)
+                        .map(|_| crate::tasks::Outcome { stages: vec![] }),
+                    PendingOperation::Recovery(plan) => crate::deploy::recover(*plan)
+                        .map(|_| crate::tasks::Outcome { stages: vec![] }),
+                    PendingOperation::Task(plan) => crate::tasks::execute(
+                        *plan,
+                        remove_core.unwrap_or(false),
+                        &cancel,
+                        &mut |progress| {
+                            if let Some(channel) = &on_progress {
+                                let _ = channel.send(progress);
+                            }
+                        },
+                    ),
+                };
+            let status = match &result {
+                Ok(outcome) if outcome.stages.iter().all(|s| s.success) => "success",
+                Ok(_) => "partial",
+                Err(_) => "failed",
+            };
+            crate::logging::record(
+                &preview_id,
+                kind,
+                "apply",
+                status,
+                result.as_ref().err().map(|e| e.code),
+                None,
+                started.elapsed().as_millis() as u64,
+            );
+            result
+        },
+    )
+    .await;
+    *lock(&job.0, "components")? = None;
+    result
 }
 
 #[derive(Default)]
@@ -167,10 +150,7 @@ pub fn component_sources() -> &'static [crate::components::Asset] {
 
 #[tauri::command]
 pub fn cancel_component_download(state: State<'_, ComponentJob>) -> Result<()> {
-    let job = state
-        .0
-        .lock()
-        .map_err(|_| AppError::new("state_unavailable", "获取状态不可用。", "components"))?;
+    let job = lock(&state.0, "components")?;
     if let Some(cancel) = job.as_ref() {
         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
     }
@@ -185,89 +165,59 @@ pub async fn preview_install(
     state: State<'_, PendingDeployment>,
 ) -> Result<crate::tasks::Preview> {
     let root = platform::app_root()?;
-    let plan = tauri::async_runtime::spawn_blocking(move || {
-        crate::tasks::prepare_install(&root, settings, reapply.unwrap_or(false), language)
-    })
-    .await
-    .map_err(|_| {
-        AppError::new(
-            "worker_failed",
-            "安装预览异常结束，安装目录未改变。",
-            "components",
-        )
-    })??;
+    let plan = blocking(
+        "components",
+        "安装预览异常结束，安装目录未改变。",
+        move || crate::tasks::prepare_install(&root, settings, reapply.unwrap_or(false), language),
+    )
+    .await?;
     let preview = plan.preview();
-    *state
-        .0
-        .lock()
-        .map_err(|_| AppError::new("state_unavailable", "部署状态不可用。", "components"))? =
-        Some(PendingOperation::Task(Box::new(plan)));
+    *lock(&state.0, "components")? = Some(PendingOperation::Task(Box::new(plan)));
     Ok(preview)
 }
 
 #[tauri::command]
 pub fn discard_deployment(state: State<'_, PendingDeployment>) -> Result<()> {
-    state
-        .0
-        .lock()
-        .map_err(|_| AppError::new("state_unavailable", "操作状态不可用。", "deploy"))?
-        .take();
+    lock(&state.0, "deploy")?.take();
     Ok(())
 }
 
 #[tauri::command]
 pub async fn read_settings() -> Result<crate::config::Settings> {
     let root = platform::app_root()?;
-    tauri::async_runtime::spawn_blocking(move || crate::config::read(&root))
-        .await
-        .map_err(|_| AppError::new("worker_failed", "读取设置异常结束。", "config"))?
-}
-#[tauri::command]
-pub async fn preview_configuration(
-    settings: crate::config::Settings,
-    replace_manual: bool,
-) -> Result<crate::config::portable::ConfigurationPreview> {
-    let root = platform::app_root()?;
-    tauri::async_runtime::spawn_blocking(move || {
-        crate::config::portable::preview(&root, &settings, replace_manual)
+    blocking("config", "读取设置异常结束。", move || {
+        crate::config::read(&root)
     })
     .await
-    .map_err(|_| AppError::new("worker_failed", "配置预览异常结束。", "config"))?
 }
 #[tauri::command]
 pub async fn preview_settings(
     settings: crate::config::Settings,
     replace_manual: bool,
-    expected_fingerprint: String,
     state: State<'_, PendingDeployment>,
-) -> Result<crate::setup::ChangePreview> {
+) -> Result<(
+    crate::deploy::DeploymentPreview,
+    crate::config::portable::ConfigurationPreview,
+)> {
     let root = platform::app_root()?;
-    let plan = tauri::async_runtime::spawn_blocking(move || {
-        crate::setup::prepare_draft(&root, settings, replace_manual, &expected_fingerprint)
+    let (plan, configuration) = blocking("config", "设置预览异常结束。", move || {
+        crate::setup::preview_draft(&root, settings, replace_manual)
     })
-    .await
-    .map_err(|_| AppError::new("worker_failed", "设置预览异常结束。", "config"))??;
-    let preview = plan.preview();
-    *state
-        .0
-        .lock()
-        .map_err(|_| AppError::new("state_unavailable", "部署状态不可用。", "config"))? =
-        Some(PendingOperation::Deployment(Box::new(plan)));
-    Ok(preview)
+    .await?;
+    let preview = plan.preview.clone();
+    *lock(&state.0, "config")? = Some(PendingOperation::Deployment(Box::new(plan)));
+    Ok((preview, configuration))
 }
 
 #[tauri::command]
 pub async fn preview_removal(state: State<'_, PendingDeployment>) -> Result<crate::tasks::Preview> {
     let root = platform::app_root()?;
-    let plan = tauri::async_runtime::spawn_blocking(move || crate::tasks::prepare_remove(&root))
-        .await
-        .map_err(|_| AppError::new("worker_failed", "无法准备卸载。", "remove"))??;
+    let plan = blocking("remove", "无法准备卸载。", move || {
+        crate::tasks::prepare_remove(&root)
+    })
+    .await?;
     let preview = plan.preview();
-    *state
-        .0
-        .lock()
-        .map_err(|_| AppError::new("state_unavailable", "操作状态不可用。", "remove"))? =
-        Some(PendingOperation::Task(Box::new(plan)));
+    *lock(&state.0, "remove")? = Some(PendingOperation::Task(Box::new(plan)));
     Ok(preview)
 }
 #[tauri::command]
@@ -275,22 +225,20 @@ pub async fn preview_core(
     action: String,
     state: State<'_, PendingDeployment>,
 ) -> Result<crate::tasks::Preview> {
-    let plan = crate::tasks::prepare_core(&platform::app_root()?, action)?;
+    let plan = blocking("system-mpv", "核心预览异常结束。", move || {
+        crate::tasks::prepare_core(&platform::app_root()?, action)
+    })
+    .await?;
     let preview = plan.preview();
-    *state
-        .0
-        .lock()
-        .map_err(|_| AppError::new("state_unavailable", "操作状态不可用。", "system-mpv"))? =
-        Some(PendingOperation::Task(Box::new(plan)));
+    *lock(&state.0, "system-mpv")? = Some(PendingOperation::Task(Box::new(plan)));
     Ok(preview)
 }
 #[tauri::command]
 pub async fn open_logs_directory() -> Result<()> {
-    tauri::async_runtime::spawn_blocking(|| {
+    blocking("logs", "无法打开日志目录。", || {
         platform::desktop::open_directory(&crate::logging::directory()?)
     })
     .await
-    .map_err(|_| AppError::new("worker_failed", "无法打开日志目录。", "logs"))?
 }
 #[tauri::command]
 pub async fn log_problem(code: String, phase: String) {
@@ -303,20 +251,24 @@ pub fn logs_available() -> bool {
 }
 
 #[tauri::command]
-pub fn open_default_apps() -> Result<()> {
-    platform::open_default_apps()
+pub async fn open_default_apps() -> Result<()> {
+    blocking("desktop", "无法打开系统链接。", platform::open_default_apps).await
 }
 #[cfg(target_os = "windows")]
 #[tauri::command]
-pub fn open_app_installer() -> Result<()> {
-    platform::open_app_installer()
+pub async fn open_app_installer() -> Result<()> {
+    blocking(
+        "desktop",
+        "无法打开系统链接。",
+        platform::open_app_installer,
+    )
+    .await
 }
 
 #[tauri::command]
 pub async fn setup_status() -> Result<crate::setup::Report> {
-    let root = platform::app_root()?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let result = crate::setup::status(&root);
+    blocking("setup", "无法检查安装状态。", || {
+        let result = crate::setup::display_status();
         if let Err(e) = &result {
             crate::logging::problem(e.code, e.phase);
         } else {
@@ -325,27 +277,52 @@ pub async fn setup_status() -> Result<crate::setup::Report> {
         result
     })
     .await
-    .map_err(|_| AppError::new("worker_failed", "无法检查安装状态。", "setup"))?
 }
 #[tauri::command]
 pub async fn read_app_settings() -> Result<crate::app_settings::AppSettings> {
-    tauri::async_runtime::spawn_blocking(|| crate::app_settings::read(&platform::default_root()?))
-        .await
-        .map_err(|_| AppError::new("worker_failed", "无法读取应用设置。", "settings"))?
+    blocking("settings", "无法读取应用设置。", || {
+        crate::app_settings::read(&platform::default_root()?)
+    })
+    .await
 }
 #[tauri::command]
 pub async fn save_app_settings(
     settings: crate::app_settings::AppSettings,
 ) -> Result<crate::app_settings::AppSettings> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking("settings", "无法保存应用设置。", move || {
         crate::app_settings::save(&platform::default_root()?, settings)
     })
     .await
-    .map_err(|_| AppError::new("worker_failed", "无法保存应用设置。", "settings"))?
 }
 #[tauri::command]
-pub fn desktop_environment() -> platform::desktop::Environment {
-    platform::desktop::environment()
+pub async fn desktop_environment(
+    theme_only: Option<bool>,
+) -> Result<platform::desktop::Environment> {
+    use platform::desktop;
+    let languages = move || {
+        if theme_only == Some(true) {
+            Vec::new()
+        } else {
+            desktop::system_languages()
+        }
+    };
+    #[cfg(target_os = "windows")]
+    return blocking("desktop", "无法读取桌面环境。", move || {
+        Ok(desktop::environment(languages()))
+    })
+    .await;
+    #[cfg(target_os = "linux")]
+    {
+        let (languages, portal) = blocking("desktop", "无法读取桌面环境。", move || {
+            Ok((languages(), desktop::portal_color_scheme()))
+        })
+        .await?;
+        // GTK settings belong to the main context. Reuse the portal reply when applying the theme.
+        gtk::glib::MainContext::default()
+            .spawn(async move { desktop::environment(languages, portal) })
+            .await
+            .map_err(|_| AppError::new("worker_failed", "无法读取桌面主题。", "desktop"))
+    }
 }
 #[tauri::command]
 pub fn apply_appearance(window: tauri::WebviewWindow) -> Result<platform::Appearance> {
@@ -353,18 +330,17 @@ pub fn apply_appearance(window: tauri::WebviewWindow) -> Result<platform::Appear
 }
 #[tauri::command]
 pub async fn open_config_directory() -> Result<()> {
-    tauri::async_runtime::spawn_blocking(|| {
+    blocking("paths", "无法打开目录。", || {
         let root = platform::app_root()?;
         platform::desktop::open_directory(&crate::config::directory(&root)?)
     })
     .await
-    .map_err(|_| AppError::new("worker_failed", "无法打开目录。", "paths"))?
 }
 #[tauri::command]
 pub fn app_information() -> serde_json::Value {
     serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS})
 }
 #[tauri::command]
-pub fn open_repository() -> Result<()> {
-    platform::open_repository()
+pub async fn open_repository() -> Result<()> {
+    blocking("desktop", "无法打开系统链接。", platform::open_repository).await
 }

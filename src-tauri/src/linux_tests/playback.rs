@@ -53,7 +53,7 @@ pub(super) fn verify(root: &Path, media: &Path) {
         fs::write(&file, srt).unwrap();
         subtitles.push(file);
     }
-    let socket = root.join("queue.sock");
+    let socket = platform::default_root().unwrap().join("queue.sock");
     let get = |property: &str| request(&socket, json!(["get_property", property]));
     let play = |files: &[&Path], auto_playlist: bool, keep_open: bool| {
         let _ = fs::remove_file(&socket);

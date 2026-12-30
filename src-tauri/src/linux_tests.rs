@@ -38,7 +38,7 @@ fn linux_configuration_has_no_windows_runtime_paths() {
         "autocreate-playlist=filter\n",
         "directory-filter-types=video,audio\n",
         "directory-mode=ignore\n",
-        "sub-auto=exact\n",
+        "sub-auto=fuzzy\n",
         "sub-file-paths-append=sub\n",
         "sub-file-paths-append=Subtitles\n",
         "sub-file-paths-append=SUBS\n",
@@ -145,7 +145,7 @@ fn arch_wayland_install_playback_and_uninstall() {
     assert_eq!(preview.files.len(), 4);
     assert!(preview.files[0].after.contains("gpu-context=waylandvk"));
     assert_eq!(
-        setup::prepare_draft(&root, draft.clone(), false, &preview.fingerprint)
+        setup::preview_draft(&root, draft.clone(), false)
             .err()
             .unwrap()
             .code,
@@ -162,7 +162,7 @@ fn arch_wayland_install_playback_and_uninstall() {
     let held = helper.with_extension("held");
     fs::rename(&helper, &held).unwrap();
     assert_eq!(
-        setup::prepare_draft(&root, draft.clone(), false, &preview.fingerprint)
+        setup::preview_draft(&root, draft.clone(), false)
             .err()
             .unwrap()
             .code,
@@ -170,12 +170,12 @@ fn arch_wayland_install_playback_and_uninstall() {
     );
     fs::rename(held, helper).unwrap();
     fs::write(root.join("notes.txt"), "unmanaged user file").unwrap();
-    let plan = setup::prepare_draft(&root, draft, false, &preview.fingerprint).unwrap();
+    let (plan, _) = setup::preview_draft(&root, draft, false).unwrap();
     setup::execute(plan).unwrap();
     let entry = root.join(".mpvkit/test-applications/io.github.mpvkit.player.desktop");
     assert!(!entry.exists());
     let config_file = root.join("mpv.conf");
-    let socket = root.join("mpv.sock");
+    let socket = platform::default_root().unwrap().join("mpv.sock");
     let text = fs::read_to_string(&config_file).unwrap();
     fs::write(
         &config_file,
@@ -298,13 +298,21 @@ fn arch_wayland_install_playback_and_uninstall() {
     uosc::verify(&root, &media, false);
     verify_render_modes(&root, &media, false);
     assert!(config::portable::ready(&root).unwrap());
-    setup::execute(setup::prepare_uninstall(&root).unwrap()).unwrap();
-    assert!(!config_file.exists());
-    assert!(deploy::status(&root).unwrap().manifest.is_none());
-    assert!(watch.exists());
-    for name in ["staging", "recovery", "pending.json"] {
-        assert!(!root.join(".mpvkit").join(name).exists());
+    let removal = crate::tasks::prepare_remove(&root).unwrap();
+    let preview = removal.preview();
+    for name in ["notes.txt", "mpv.conf"] {
+        assert!(
+            preview
+                .files
+                .changes
+                .iter()
+                .any(|change| change.path == name)
+        );
     }
+    let outcome =
+        crate::tasks::execute(removal, false, &AtomicBool::new(false), &mut |_| {}).unwrap();
+    assert!(outcome.stages.iter().all(|stage| stage.success));
+    assert!(!root.exists());
     let removed = setup::status(&root).unwrap();
     assert!(removed.player_ready && !removed.components_ready);
     let system_player_after = removed.components.iter().find(|c| c.id == "mpv").unwrap();
@@ -312,15 +320,15 @@ fn arch_wayland_install_playback_and_uninstall() {
     assert_eq!(system_player.version, system_player_after.version);
     assert!(!entry.exists());
     assert!(!root.join(".mpvkit/launcher").exists());
-    assert_eq!(
-        fs::read_to_string(root.join("notes.txt")).unwrap(),
-        "unmanaged user file"
-    );
+    assert!(!watch.exists());
     assert_eq!(
         deploy::file_hash(Path::new("/usr/bin/mpv")).unwrap(),
         player_hash
     );
-    println!("Linux integration evidence: {}", root.display());
+    println!(
+        "Linux integration evidence: {}",
+        platform::default_root().unwrap().display()
+    );
 }
 
 #[test]
@@ -337,9 +345,7 @@ fn arch_wayland_extended_window_and_render_matrix() {
     )
     .unwrap();
     let settings = config::Settings::default();
-    let preview = config::portable::preview(&root, &settings, false).unwrap();
-    setup::execute(setup::prepare_draft(&root, settings, false, &preview.fingerprint).unwrap())
-        .unwrap();
+    setup::execute(setup::preview_draft(&root, settings, false).unwrap().0).unwrap();
     uosc::verify(&root, &media, true);
     verify_render_modes(&root, &media, true);
     println!("Linux extended evidence: {}", root.display());
@@ -360,11 +366,7 @@ fn verify_render_modes(root: &Path, media: &Path, extended: bool) {
                 profile,
                 ..Default::default()
             };
-            let preview = config::portable::preview(root, &settings, false).unwrap();
-            setup::execute(
-                setup::prepare_draft(root, settings, false, &preview.fingerprint).unwrap(),
-            )
-            .unwrap();
+            setup::execute(setup::preview_draft(root, settings, false).unwrap().0).unwrap();
             let mut args = vec![
                 "--config=yes".into(),
                 format!("--config-dir={}", root.display()).into(),
