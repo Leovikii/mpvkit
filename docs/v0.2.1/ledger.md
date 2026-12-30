@@ -155,6 +155,10 @@
 - 本轮最终结果：Windows Rust 65 项、Arch 72 项通过，两端另跑真实字幕测试、21 项 JS、构建、许可、格式、Clippy、Lua 和离线预览。Windows 原生回归 13/13，含 52 个真实轨道用例，NSIS 页面探针 7/7。Arch 16 项 Python、桌面文件、单实例、两项 WSLg 实播、普通及高对比 UI 均通过。Arch debug 包通过元数据、归属、首装、重装与卸载，namcap 仅报告既有警告。
 - 日志保存在 `.local/k-win2.log`、`.local/k-e2e-final.log`、`.local/k-probe.log`、`.local/k-preview.log` 和 `.local/k-arch/`，均不提交。
 
+### PR #24 安装器探针修正
+
+[首次 CI](https://github.com/Leovikii/mpvkit/actions/runs/52782131917) 已生成 Windows 安装包和签名，但探针仅在 Tauri 缓存目录查找 makensis，遇到系统已安装 NSIS 的运行器时返回 ENOENT。按 Tauri CLI 2.13.1 的查找顺序使用 NSIS_PATH 或系统 PATH，找不到时再查缓存。三种入口各通过本地七项页面探针，保留托管运行器的真装、升级和卸载检查。
+
 ## 六、发布前剩余范围
 
-本次范围为开发、本地验收和推送 `dev`。未创建 PR 或主动触发 CI，未执行仅限 GitHub 托管 runner 的 Windows 真装与 0.2.0 升级重启流程。未进行生产签名、创建标签、推送 main 或匿名下载公开资产。测试签名产物仅用于本地验收。原标签 v0.2.0 与 v0.2.0-rc.1 仍分别为 fb7079f 与 c0a43f1。实体设备和许可审阅边界见上表与第四节。
+[PR #24](https://github.com/Leovikii/mpvkit/pull/24) 的 Windows 真装与 0.2.0 升级重启以托管 CI 结果为准。正式签名、标签及公开下载以 main 合并后的 Release 工作流与公开资产核验为准。测试签名产物仅用于本地验收。原标签 v0.2.0 与 v0.2.0-rc.1 仍分别为 fb7079f 与 c0a43f1。实体设备和许可审阅边界见上表与第四节。

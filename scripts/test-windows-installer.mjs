@@ -12,7 +12,14 @@ if (candidateMode) {
 }
 const template = fs.readFileSync('packaging/windows/installer.nsi', 'utf8').replaceAll('\r\n', '\n');
 const directory = path.resolve('.local/rc1-installer-' + Date.now()); fs.mkdirSync(directory, {recursive:true});
-const compiler = path.join(process.env.LOCALAPPDATA, 'tauri/NSIS-3.13/makensis.exe');
+// Match Tauri's NSIS discovery. Hosted Windows runners already provide makensis on PATH.
+const directories = process.env.NSIS_PATH ? [process.env.NSIS_PATH] : process.env.PATH.split(path.delimiter);
+const compiler = [...directories, path.join(process.env.LOCALAPPDATA, 'tauri/NSIS-3.13')]
+  .filter(dir => path.isAbsolute(dir))
+  .map(dir => path.join(dir, 'makensis.exe'))
+  .find(file => fs.statSync(file, {throwIfNoEntry:false})?.isFile());
+assert(compiler, 'Build the Windows bundle first or set NSIS_PATH to the NSIS directory');
+console.log('NSIS compiler:', compiler);
 const plugins = path.join(process.env.LOCALAPPDATA, 'tauri/NSIS-plugins/nsis_tauri_utils-0.6.1/Plugins/x86-unicode');
 const write = (name, text) => fs.writeFileSync(path.join(directory, name), text);
 const compile = name => execFileSync(compiler, ['/V2', '/INPUTCHARSET', 'UTF8', path.join(directory, name)], {encoding:'utf8'});
