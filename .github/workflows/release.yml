@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing trusted version tag (v0.2.0-alpha.3)
+        description: Existing trusted version tag (for example, v0.2.1)
         required: true
       operation:
         type: choice
@@ -38,7 +38,7 @@ jobs:
           ref: ${{ github.sha }}
           path: .local/workflow
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.24.0
       - id: version
@@ -61,13 +61,20 @@ jobs:
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
     steps:
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os == 'Linux'
+        with:
+          path: |
+            ~/.rustup/toolchains
+            /var/cache/pacman/pkg
+          key: arch-release-1.101.0-52dfbd5a-v1
       - if: runner.os == 'Linux'
         run: pacman -Syu --noconfirm --needed base-devel git rustup nodejs npm webkit2gtk-4.1 gtk3 xdg-utils polkit mpv zstd desktop-file-utils namcap
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ needs.prepare.outputs.tag }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.24.0
       - run: npm install --global pnpm@11.29.1
@@ -81,14 +88,10 @@ jobs:
         run: |
           pacman -Q > arch-system.txt
           echo "ARCH_ABI=$(sha256sum arch-system.txt | cut -d' ' -f1)" >> "$GITHUB_ENV"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src-tauri/target
-          key: release-${{ runner.os }}-1.101.0-${{ env.ARCH_ABI }}-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ needs.prepare.outputs.tag }}
-          restore-keys: release-${{ runner.os }}-1.101.0-${{ env.ARCH_ABI }}-${{ hashFiles('src-tauri/Cargo.lock') }}-
+          workspaces: src-tauri -> target
+          key: release-${{ env.ARCH_ABI }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -106,8 +109,6 @@ jobs:
           pnpm test:frontend
           node --test scripts/release.test.mjs
           pnpm build
-          cargo fmt --manifest-path src-tauri/Cargo.toml --check
-          cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
           cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Windows NSIS and updater signature
         if: runner.os == 'Windows'
@@ -124,7 +125,7 @@ jobs:
           $installer = "src-tauri/target/release/bundle/nsis/MpvKit_${version}_x64-setup.exe"
           Copy-Item -LiteralPath $installer, "$installer.sig" -Destination .local/release/
       - name: Windows acceptance on the signed release installer
-        if: runner.os == 'Windows' && github.ref == 'refs/heads/main' && needs.prepare.outputs.tag == 'v0.2.1'
+        if: runner.os == 'Windows' && github.ref == 'refs/heads/main' && !contains(needs.prepare.outputs.tag, '-')
         timeout-minutes: 8
         run: node scripts/test-windows-installer.mjs --candidate
       - name: Arch native package and updater signature
@@ -148,8 +149,8 @@ jobs:
           desktop-file-validate packaging/io.github.mpvkit.desktop
           readelf -d src-tauri/target/release/mpvkit > .local/release/elf-dependencies.txt
           namcap .local/release/*.pkg.tar.zst > .local/release/namcap.txt
-          test "$(vercmp 0.2.0alpha1 0.2.0beta1)" = -1
-          test "$(vercmp 0.2.0rc1 0.2.0)" = -1
+          test "$(vercmp 0.2.2alpha1 0.2.2beta1)" = -1
+          test "$(vercmp 0.2.2rc1 0.2.2)" = -1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ runner.os }}
@@ -158,39 +159,11 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
-  package:
-    needs: [prepare, build]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ needs.prepare.outputs.tag }}
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.24.0
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: release-*
-          path: .local/release
-          merge-multiple: true
-      - run: |
-          mkdir -p .local/diagnostics
-          mv .local/release/*.txt .local/diagnostics/
-          node scripts/release.mjs manifest .local/release
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: publish-assets
-          path: |
-            .local/release/*.*
-            .local/release/SHA256SUMS
-          if-no-files-found: error
-          retention-days: 14
   publish:
-    needs: [prepare, package]
+    needs: [prepare, build]
     if: >-
       always() && needs.prepare.result == 'success' &&
-      (needs.package.result == 'success' ||
+      (needs.build.result == 'success' ||
        (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -212,7 +185,7 @@ jobs:
           ref: ${{ github.sha }}
           path: .local/workflow
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.24.0
       - name: Check source version and license materials
@@ -222,18 +195,33 @@ jobs:
           node scripts/release.mjs check "$RELEASE_TAG"
           node .local/workflow/scripts/verify-release.mjs gate
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.package.result == 'success'
+        if: needs.build.result == 'success'
+        with:
+          pattern: release-*
+          path: .local/release
+          merge-multiple: true
+      - if: needs.build.result == 'success'
+        run: |
+          mkdir -p .local/diagnostics
+          mv .local/release/*.txt .local/diagnostics/
+          node scripts/release.mjs manifest .local/release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.build.result == 'success'
         with:
           name: publish-assets
-          path: .local/release
+          path: |
+            .local/release/*.*
+            .local/release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
       - name: Reuse completed build artifacts
-        if: needs.package.result == 'skipped' && inputs.build_run != ''
+        if: needs.build.result == 'skipped' && inputs.build_run != ''
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN: ${{ inputs.build_run }}
         run: gh run download "$BUILD_RUN" --name publish-assets --dir .local/release
       - name: Reuse existing release assets
-        if: needs.package.result == 'skipped' && inputs.build_run == ''
+        if: needs.build.result == 'skipped' && inputs.build_run == ''
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}

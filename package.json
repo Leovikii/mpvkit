@@ -1,6 +1,6 @@
 {
   "name": "mpvkit",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.29.1",
@@ -12,9 +12,13 @@
     "typecheck": "tsc --noEmit",
     "build": "pnpm typecheck && vite build",
     "tauri": "tauri",
-    "test:e2e": "node --test --test-concurrency=1 scripts/native-v016.test.mjs",
+    "test:e2e": "node --test --test-concurrency=1 scripts/native.test.mjs",
     "test:frontend": "node --test scripts/frontend.test.mjs",
-    "test:e2e:smoke": "node --test --test-concurrency=1 --test-name-pattern=\"native two pages\" scripts/native-v016.test.mjs"
+    "test:e2e:smoke": "node --test --test-concurrency=1 --test-name-pattern=\"native two pages\" scripts/native.test.mjs",
+    "test:e2e:ui": "node --test --test-concurrency=1 --test-name-pattern=\"native (application updates|WinGet|single instance|two pages|install|preset|combined)\" scripts/native.test.mjs",
+    "test:e2e:playback": "node --test --test-concurrency=1 --test-name-pattern=\"native (startup window|uosc|auto continue|real playback|menus)\" scripts/native.test.mjs",
+    "check:fast": "pnpm build && pnpm test:frontend && node --test scripts/release.test.mjs scripts/ci-changes.test.mjs && node docs/preview/build.mjs && node docs/preview/check.mjs",
+    "check": "pnpm check:fast && node scripts/collect-app-notices.mjs --check && node -e \"if(process.platform==='linux')require('node:child_process').execFileSync(process.execPath,['scripts/collect-app-notices.mjs','--linux','--check'],{stdio:'inherit'})\" && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings && cargo test --manifest-path src-tauri/Cargo.toml --locked && cargo test --manifest-path src-tauri/Cargo.toml --locked discovers_external_subtitles_with_suffixes -- --ignored"
   },
   "dependencies": {
     "@mantine/core": "9.9.3",

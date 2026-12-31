@@ -11,7 +11,7 @@ if (candidateMode) {
  assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
 }
 const template = fs.readFileSync('packaging/windows/installer.nsi', 'utf8').replaceAll('\r\n', '\n');
-const directory = path.resolve('.local/rc1-installer-' + Date.now()); fs.mkdirSync(directory, {recursive:true});
+const directory = path.resolve('.local/installer-' + Date.now()); fs.mkdirSync(directory, {recursive:true});
 // Match Tauri's NSIS discovery. Hosted Windows runners already provide makensis on PATH.
 const directories = process.env.NSIS_PATH ? [process.env.NSIS_PATH] : process.env.PATH.split(path.delimiter);
 const compiler = [...directories, path.join(process.env.LOCALAPPDATA, 'tauri/NSIS-3.13')]
@@ -153,7 +153,6 @@ if (candidateMode) {
  const installRoot=path.join(process.env.LOCALAPPDATA,'Programs','MpvKit');
  const executable=path.join(installRoot,'mpvkit.exe');
  const uninstall=path.join(installRoot,'uninstall.exe');
- const previous=path.join(directory,'MpvKit_0.2.0_x64-setup.exe');
  const fingerprint=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
  const start=(image,args=[])=>spawn(image,args,{stdio:'ignore',windowsHide:args.includes('/S')});
  async function finish(child,label) {
@@ -176,9 +175,6 @@ if (candidateMode) {
    "Test-Path -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MpvKit'"],{encoding:'utf8'}).trim()==='False';
  assert(!fs.existsSync(installRoot),'candidate tests need a clean hosted runner');
  assert(fs.existsSync(candidate+'.sig'),'updater signature is required');
- execFileSync('curl.exe',['--fail','--silent','--show-error','--location','--max-time','90','--output',previous,
-  'https://github.com/Leovikii/mpvkit/releases/download/v0.2.0/MpvKit_0.2.0_x64-setup.exe']);
- assert.equal(fingerprint(previous),'17c22fdfab547b43c412892a59451c416707e50bb5ad277433c1e1a622c4bc9e');
  const fresh=start(candidate);
  try {
   await wait(()=>fresh.exitCode===null&&controls(fresh.pid,'read',candidate).some(item=>/启动 MpvKit|Launch MpvKit/.test(item.text)),
@@ -194,14 +190,26 @@ if (candidateMode) {
   assert.deepEqual(appProcesses(),[]);
   await finish(start(uninstall,['/S']),'first uninstall');
   await wait(removed,'first uninstall removes files and registration',30000);
-  await finish(start(previous,['/S']),'install previous release');
-  assert.notEqual(fingerprint(executable),expected);
-  const old=start(executable);
-  await wait(()=>appProcesses().includes(old.pid),'previous app starts',45000);
-  await finish(start(candidate,['/UPDATE','/P','/R']),'updater-mode install');
-  await wait(()=>{const running=appProcesses();return running.length===1&&!running.includes(old.pid);},'updater restarts once',45000);
-  assert.equal(fingerprint(executable),expected);
-  console.log('PASS: signed NSIS fresh install, Finish launch, reinstall, cross-version updater mode and restart');
+  for(const [baseline,digest] of [
+   ['0.2.0','17c22fdfab547b43c412892a59451c416707e50bb5ad277433c1e1a622c4bc9e'],
+   ['0.2.1','73f35bb93284082c1ae69c411e714c85a6ba6b4e68560d40700fb1caead46596'],
+  ]) {
+   const file='MpvKit_'+baseline+'_x64-setup.exe',previous=path.join(directory,file);
+   execFileSync('curl.exe',['--fail','--silent','--show-error','--location','--max-time','90','--output',previous,
+    'https://github.com/Leovikii/mpvkit/releases/download/v'+baseline+'/'+file]);
+   assert.equal(fingerprint(previous),digest);
+   await finish(start(previous,['/S']),'install previous release');
+   assert.notEqual(fingerprint(executable),expected);
+   const old=start(executable);
+   await wait(()=>appProcesses().includes(old.pid),'previous app starts',45000);
+   await finish(start(candidate,['/UPDATE','/P','/R']),'updater-mode install');
+   await wait(()=>{const running=appProcesses();return running.length===1&&!running.includes(old.pid);},'updater restarts once',45000);
+   assert.equal(fingerprint(executable),expected);
+   console.log('PASS: signed NSIS fresh install, Finish launch, reinstall, cross-version updater mode and restart from '+baseline);
+   await stopApp();
+   await finish(start(uninstall,['/S']),'uninstall after upgrade');
+   await wait(removed,'clean after upgrade',30000);
+  }
  } finally {
   if(fresh.exitCode===null&&fresh.signalCode===null)fresh.kill();
   await stopApp();

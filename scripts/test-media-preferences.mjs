@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-const root=fs.mkdtempSync(path.join(os.tmpdir(),'mpvkit-v015-tracks-'));
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'mpvkit-tracks-'));
 const ffmpeg=process.env.MPVKIT_FFMPEG,mpv=process.env.MPVKIT_REAL_MPV;
 assert(ffmpeg&&mpv,'Set MPVKIT_FFMPEG and MPVKIT_REAL_MPV');
 const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');

@@ -236,8 +236,37 @@ pub fn launch(action: &str) -> Result<crate::native_core::Outcome> {
             .stdin(input),
     )
 }
+pub fn unchanged(action: &str, exit: Option<i32>, detected: Option<bool>) -> Option<&'static str> {
+    if detected != Some(true) {
+        return None;
+    }
+    match (action, exit? as u32) {
+        ("upgrade" | "install", 0x8A15_002B) => Some("current"),
+        ("install", 0x8A15_0061 | 0x8A15_010D) => Some("installed"),
+        _ => None,
+    }
+}
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_confirmed_winget_noops_succeed() {
+        let code = Some(-1978335189);
+        assert_eq!(unchanged("upgrade", code, Some(true)), Some("current"));
+        assert_eq!(unchanged("install", code, Some(true)), Some("current"));
+        for action in ["upgrade", "install", "uninstall"] {
+            assert_eq!(unchanged(action, code, None), None);
+            assert_eq!(unchanged(action, code, Some(false)), None);
+            assert_eq!(unchanged(action, Some(1), Some(true)), None);
+        }
+        assert_eq!(unchanged("uninstall", code, Some(true)), None);
+        for value in [0x8A15_0061u32, 0x8A15_010D] {
+            assert_eq!(
+                unchanged("install", Some(value as i32), Some(true)),
+                Some("installed")
+            );
+            assert_eq!(unchanged("upgrade", Some(value as i32), Some(true)), None);
+        }
+    }
     use super::*;
     #[test]
     #[ignore = "read-only check of the explicitly selected Windows host registry and MPV file"]

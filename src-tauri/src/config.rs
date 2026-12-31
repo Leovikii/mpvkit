@@ -52,19 +52,13 @@ pub enum WhenFinished {
     Quit,
     KeepOpen,
 }
-fn autoplay_default() -> bool {
-    true
-}
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
     pub schema_version: u32,
     pub profile: Profile,
-    #[serde(default)]
     pub hdr: Hdr,
-    #[serde(default = "autoplay_default")]
     pub autoplay: bool,
-    #[serde(default)]
     pub when_finished: WhenFinished,
     pub overrides: Overrides,
 }

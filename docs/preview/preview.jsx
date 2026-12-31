@@ -18,10 +18,10 @@ let preferences, settings, installedLanguage, installed, configured, core, scena
 let appearance = {dark:false,highContrast:false,material:false};
 const counts = {languages:0,appInstalls:0,prepare:0,downloads:0,confirm:0,writes:0,coreLaunches:0,corePreviews:0,removalPreviews:0};
 function reset(value) {
-  scenario=value; presetStatus=value==='preset-newer'?'newer':value==='preset-update'?'outdated':value==='preset-unapplied'?'unknown':null; pending=null; cancelled=false; modified=value==='conflict';
+  scenario=value; presetStatus=value==='preset-newer'?'newer':value==='preset-update'?'outdated':null; pending=null; cancelled=false; modified=value==='conflict';
   installedLanguage='zh-Hans';
   preferences={...defaultAppSettings,language:'zh-Hans'}; settings=clone(defaultSettings);
-  core=value!=='no-core'; configured=['ready','conflict','config-error','preset-update','preset-unapplied','preset-newer'].includes(value);
+  core=value!=='no-core'; configured=['ready','conflict','config-error','preset-update','preset-newer'].includes(value);
   installed=Object.fromEntries(assets.map(asset=>[asset.id, {version:['fresh','no-core','download-error'].includes(value)?null:asset.version,ready:!['fresh','no-core','download-error'].includes(value)&&!(value==='broken'&&asset.id==='uosc')&&!(value==='partial'&&asset.id!=='uosc')} ]));
   if(value==='update')installed.uosc.version='5.12.0';
   fileTime=configured?Date.parse('2026-10-28T10:00:00Z'):null;
@@ -38,6 +38,11 @@ async function stream(channel, action) {
 window.isTauri=true;
 mockWindows('main');
 mockIPC(async (command,args={})=>{
+  if(command==='video_default')return window.__preview.video;
+  if(command==='preview_video_defaults'){
+    pending={kind:'defaults'};
+    return {id:'video',current:['.mp4','.mkv','.webm','.avi','.mov','.mpeg'].map(ext=>[ext,ext==='.mp4'?'other.desktop':'mpv.desktop'])};
+  }
   if(command==='setup_status')return clone(report());
   if(command==='read_app_settings')return clone(preferences);
   if(command==='save_app_settings'){preferences=clone(args.settings);return clone(preferences);}
@@ -70,9 +75,13 @@ mockIPC(async (command,args={})=>{
   if(command==='apply_deployment'){
     counts.confirm++;const operation=pending;if(!operation)throw {code:'stale_preview'};
     if(window.__preview.stale)throw {code:'stale_preview'};
+    if(operation.kind==='defaults'){
+      if(window.__preview.videoFailure)throw {code:'video_defaults'};
+      window.__preview.video='all';pending=null;return {stages:[]};
+    }
     return stream(args.onProgress,async send=>{
       const stages=[];
-      const native=action=>{counts.coreLaunches++;const success=!window.__preview.coreFailure;if(success)core=action!=='uninstall';return {name:'core',success,exitCode:success?0:1,error:null,detected:core};};
+      const native=action=>{counts.coreLaunches++;if(action==='upgrade'&&window.__preview.coreCurrent)return {name:'core',success:true,unchanged:'current',exitCode:-1978335189,detected:true};const success=!window.__preview.coreFailure;if(success)core=action!=='uninstall';return {name:'core',success,exitCode:success?0:1,error:null,detected:core};};
       if(operation.kind==='core'){send({component:'mpv',phase:'package-manager',received:0,total:0});await pause();stages.push(native(operation.action));}
       else if(operation.kind==='remove'){
         if(args.removeCore)stages.push(native('uninstall'));
@@ -98,13 +107,14 @@ mockIPC(async (command,args={})=>{
       counts.writes++;pending=null;return {stages};
     });
   }
-  if(command==='check_app_update')return args.preview||window.__preview.autoUpdate?{status:'available',update:{id:'example',version:'0.2.2',notes:'Example release notes / 更新日志示例\n'+'Update details\n'.repeat(30),date:'2026-12-07T00:00:00Z',method:linux?'pacman':'installer'}}:{status:'noRelease',update:null};
+  if(window.__preview.hold && (command.startsWith('open_')||command==='check_app_update'))await new Promise(resolve=>window.__preview.resume=resolve);
+  if(command==='check_app_update')return args.preview||window.__preview.autoUpdate?{status:'available',update:{id:'example',version:'0.2.3',notes:'# Example release notes / 更新日志示例\n## Changes\n- **MPV** `mpv.conf`\n- <img src=x>\n\n'+'Update details\n'.repeat(30),date:'2026-12-07T00:00:00Z',method:linux?'pacman':'installer'}}:{status:'noRelease',update:null};
   if(command==='prepare_app_update'||command==='install_app_update')return stream(args.onProgress,async send=>{
     if(command==='prepare_app_update'){
       for(const percent of [0,42,100]){send({phase:'download',percent:params.has('updateUnknown')?null:percent});await pause();}
       if(params.get('updateFailure')==='download')throw {code:'update_download'};
       send({phase:'verify',percent:null});await pause();if(params.get('updateFailure')==='verify')throw {code:'update_metadata'};
-      return {id:'example',changes:[linux?'mpvkit-bin 0.2.2-1 (x86_64)':'MpvKit x64']};
+      return {id:'example',changes:[linux?'mpvkit-bin 0.2.3-1 (x86_64)':'MpvKit x64']};
     }
     counts.appInstalls++;send({phase:'install',percent:null});await pause();
     if(params.get('updateFailure')==='cancel')throw {code:'update_authorization_cancelled'};
@@ -114,12 +124,12 @@ mockIPC(async (command,args={})=>{
   if(command==='discard_app_update'||command.startsWith('open_'))return;
   throw Error('Unexpected preview command: '+command);
 },{shouldMockEvents:true});
-window.__preview={counts,report,completeCore(action){core=action!=='uninstall';window.dispatchEvent(new Event('focus'));},setAppearance(dark,notify){appearance={...appearance,dark};if(notify)return emit('appearance-changed',clone(appearance));},stale:false,partial:false,coreFailure:false,cleanupFailure:false};
+window.__preview={video:"none",counts,report,completeCore(action){core=action!=='uninstall';window.dispatchEvent(new Event('focus'));},setAppearance(dark,notify){appearance={...appearance,dark};if(notify)return emit('appearance-changed',clone(appearance));},stale:false,partial:false,coreFailure:false,cleanupFailure:false};
 const {App}=await import('../../src/App');
 function Preview(){
   const [value,setValue]=useState('fresh');const [revision,setRevision]=useState(0);
   return <><MantineProvider><Group className="preview-tools" gap={8}><Text size="xs">{pkg.version}</Text><Text size="xs">模拟操作 / Simulated actions</Text><NativeSelect aria-label="预览场景 / Scenario" value={value} onChange={event=>{reset(event.currentTarget.value);setValue(event.currentTarget.value);setRevision(index=>index+1);}} data={[
-    ['fresh','仅核心 / Core only'],['no-core','全未安装 / Empty installation'],['partial','部分组件 / Partial'],['core','等待配置 / Components ready'],['ready','配置已保存 / Configured'],['preset-newer','较新预设 / Newer preset'],['preset-update','预设更新 / Preset updated'],['preset-unapplied','预设未记录 / Preset unapplied'],['broken','组件损坏 / Damaged'],['conflict','配置手改 / Manual edits'],['download-error','下载失败 / Download failure'],['config-error','保存失败 / Save failure'],['update','有更新 / Updates']
+    ['fresh','仅核心 / Core only'],['no-core','全未安装 / Empty installation'],['partial','部分组件 / Partial'],['core','等待配置 / Components ready'],['ready','配置已保存 / Configured'],['preset-newer','较新预设 / Newer preset'],['preset-update','预设更新 / Preset updated'],['broken','组件损坏 / Damaged'],['conflict','配置手改 / Manual edits'],['download-error','下载失败 / Download failure'],['config-error','保存失败 / Save failure'],['update','有更新 / Updates']
   ].map(([value,label])=>({value,label}))}/></Group></MantineProvider><App key={revision}/></>;
 }
 createRoot(document.getElementById('root')).render(<Preview/>);

@@ -444,6 +444,25 @@ pub(crate) fn prepare_portable_mode(
 mod tests {
     use super::*;
     #[test]
+    fn incomplete_settings_are_rejected_without_rewriting() {
+        let root = std::env::temp_dir().join(format!("mpvkit-fields-{}", deploy::operation_id()));
+        std::fs::create_dir_all(root.join(".mpvkit")).unwrap();
+        let path = root.join(".mpvkit/settings.json");
+        for field in ["hdr", "autoplay", "whenFinished"] {
+            let mut state = serde_json::to_value(State::default()).unwrap();
+            state["settings"]
+                .as_object_mut()
+                .unwrap()
+                .remove(field)
+                .unwrap();
+            let bytes = serde_json::to_vec(&state).unwrap();
+            std::fs::write(&path, &bytes).unwrap();
+            assert_eq!(read_state(&root).unwrap_err().code, "settings_invalid");
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn installed_language_is_preserved_until_complete_reapplication() {
         let root = std::env::temp_dir().join(format!("mpvkit-language-{}", deploy::operation_id()));
         install(&root);

@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       build: ${{ steps.changes.outputs.build }}
+      installer: ${{ steps.changes.outputs.installer }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,7 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.24.0
       - run: npm install --global pnpm@11.29.1
@@ -50,7 +51,7 @@ jobs:
           path: dist
           retention-days: 1
   rust:
-    needs: frontend
+    needs: [changes, frontend]
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +63,13 @@ jobs:
     timeout-minutes: 30
     container: ${{ matrix.container }}
     steps:
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os == 'Linux'
+        with:
+          path: |
+            ~/.rustup/toolchains
+            /var/cache/pacman/pkg
+          key: arch-ci-1.101.0-52dfbd5a-v1
       - if: runner.os == 'Linux'
         run: pacman -Syu --noconfirm --needed base-devel git rustup webkit2gtk-4.1 gtk3 xdg-utils polkit mpv desktop-file-utils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -75,30 +83,40 @@ jobs:
         run: rustup toolchain install 1.101.0 --profile minimal --component rustfmt --component clippy
       - if: runner.os == 'Linux'
         run: echo "ARCH_ABI=$(pacman -Q | sha256sum | cut -d' ' -f1)" >> "$GITHUB_ENV"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src-tauri/target
-          key: check-${{ runner.os }}-1.101.0-${{ env.ARCH_ABI }}-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: check-${{ runner.os }}-1.101.0-${{ env.ARCH_ABI }}-${{ hashFiles('src-tauri/Cargo.lock') }}-
+          workspaces: src-tauri -> target
+          key: ci-${{ env.ARCH_ABI }}
       - shell: bash
         run: |
           if [ "$RUNNER_OS" = Linux ]; then cargo fmt --manifest-path src-tauri/Cargo.toml --check; fi
           cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
           cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.24.0
+      - name: Windows installer page probes
+        if: runner.os == 'Windows' && needs.changes.outputs.installer == 'false'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:LOCALAPPDATA 'tauri/NSIS-plugins/nsis_tauri_utils-0.6.1'
+          $zip = Join-Path $env:RUNNER_TEMP 'nsis_tauri_utils.zip'
+          Invoke-WebRequest 'https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v0.6.1/nsis_tauri_utils.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '83aede92017ac290a7f2bd606b01950cab2c0e88093d5f2dc9d2ae83bd94db96') { throw 'NSIS plugin digest mismatch' }
+          Expand-Archive $zip $dir
+          node scripts/test-windows-installer.mjs
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os == 'Windows' && needs.changes.outputs.installer == 'true'
+        with:
+          path: ~/AppData/Local/pnpm/store
+          key: pnpm-Windows-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Windows installer acceptance with an ephemeral key
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && needs.changes.outputs.installer == 'true'
         timeout-minutes: 12
         shell: pwsh
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
-          if ($version -ne '0.2.1') { exit 0 }
-          npm install --global pnpm@11.29.1
+          corepack enable pnpm
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           pnpm install --frozen-lockfile
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

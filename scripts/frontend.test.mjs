@@ -19,3 +19,10 @@ test("all translations have identical named parameters and non-empty text",()=>{
   assert.equal(errorKey({code:"unrelated_path_hint"}),"operationFailed");
   assert.equal(errorKey({code:"package_interrupted"}),"packageInterrupted");
 });
+
+import { renderToStaticMarkup } from "react-dom/server";
+import { ReleaseNotes } from "../src/release-notes.ts";
+test("release notes group lists, escape markup and leave unsupported syntax literal", () => {
+  const text = "# Title\r\n## Changes\n- **Bold**\n- `<img>`\n\n<script>\n[link](javascript:x) **";
+  assert.equal(renderToStaticMarkup(ReleaseNotes({text})), "<h2>Title</h2><h3>Changes</h3><ul><li><strong>Bold</strong></li><li><code>&lt;img&gt;</code></li></ul><p>&lt;script&gt; [link](javascript:x) **</p>");
+});

@@ -46,6 +46,54 @@ try {
  await page.screenshot({path:path.join(output,'install-dark.png')});
  await button('一键安装').click();await checkPrimary(dialog.getByRole('button',{name:'安装',exact:true}));
  await confirm('取消');await dialog.waitFor({state:'hidden'});
+ await scenario('ready');
+ await page.evaluate(()=>__preview.setAppearance(true,true));
+ const association=async(value,label)=>{
+  await page.evaluate(v=>{__preview.video=v;window.dispatchEvent(new Event('focus'));},value);
+  await button(label).waitFor();
+ };
+ await association('all','已是默认播放器');
+ await association('partial','部分格式已关联');
+ await association(null,'默认应用设置');
+ await association('none','设为默认播放器');
+ const footer=page.locator('.save-bar');
+ assert.doesNotMatch(await footer.innerText(),/已保存/);
+ assert.equal((await button('设为默认播放器').boundingBox()).y,(await button('一键卸载').boundingBox()).y);
+ const stable=async(target,check=false)=>{
+  const first=page.locator('.page-heading + *').first(),last=page.locator('.setting-row').last();
+  const positions=()=>Promise.all([first,last].map(row=>row.evaluate(e=>e.offsetTop)));
+  const before=await positions();
+  await page.evaluate(()=>{__preview.hold=true;__preview.resume=null;});
+  await target.evaluate(e=>e.click());
+  await page.waitForFunction(()=>!!__preview.resume);
+  if(check)await page.getByRole('status').filter({hasText:'正在检查'}).waitFor();
+  await page.waitForTimeout(80);
+  assert.deepEqual(await positions(),before);
+  assert.equal(await page.locator('main').getAttribute('aria-busy'),'false');
+  assert(check||await target.isEnabled());
+  await page.evaluate(()=>{__preview.hold=false;__preview.resume();});
+  if(check)await button('检查更新').waitFor();
+  assert.deepEqual(await positions(),before);
+ };
+ await stable(button('设为默认播放器'));
+ await button('高级选项').click();await button('打开').waitFor();await stable(button('打开'));
+ await button('一键卸载').click();await dialog.getByRole('checkbox').check();
+ assert.equal(await dialog.locator('.mantine-Checkbox-icon').evaluate(e=>getComputedStyle(e).color),'rgb(30, 30, 46)');
+ await confirm('取消');await dialog.waitFor({state:'hidden'});
+ await button('设置').click();
+ await stable(button('打开日志文件夹'));await stable(page.getByRole('link',{name:'在 GitHub 查看 MpvKit 仓库'}));
+ await stable(button('检查更新'),true);
+ await page.evaluate(()=>__preview.coreCurrent=true);await button('更新').click();
+ await dialog.getByText('MPV 已是最新版本，无需更新。',{exact:false}).waitFor();
+ assert.doesNotMatch(await dialog.innerText(),/未完成|退出码|重新准备/);
+ assert.equal(await dialog.getByRole('alert').count(),0);
+ const surface=async(color)=>assert.equal(await dialog.locator('.mantine-Alert-root').first().evaluate(e=>getComputedStyle(e).backgroundColor),color);
+ await surface('rgba(166, 227, 161, 0.14)');await close();
+ await page.evaluate(()=>{__preview.coreCurrent=false;__preview.coreFailure=true;});
+ await button('更新').click();await dialog.getByRole('alert').waitFor();await surface('rgba(250, 179, 135, 0.14)');await close();
+ await page.evaluate(()=>__preview.coreFailure=false);
+ await button('返回').click();await scenario('no-core');assert.equal(await page.locator('.video-default').count(),0);
+ await scenario('fresh');await page.evaluate(()=>__preview.setAppearance(true,true));
  await page.evaluate(()=>__preview.setAppearance(false,false));
  const reads=await page.evaluate(()=>__preview.counts.languages);
  await page.clock.fastForward(15000);
@@ -65,7 +113,7 @@ try {
  assert.equal((await page.evaluate(()=>__preview.counts)).downloads,0,'preview must not download');assert.equal((await page.evaluate(()=>__preview.counts)).writes,0);await confirm('取消');await dialog.waitFor({state:'hidden'});
  await button('一键安装').click();await dialog.locator('.changes').waitFor({state:'attached'});await confirm('安装');await dialog.getByText('操作完成。',{exact:false}).first().waitFor();await close();
  assert((await page.evaluate(()=>__preview.report())).settingsReady);
- await page.getByLabel('画质',{exact:true}).selectOption('balanced');await button('保存配置').click();await dialog.getByRole('button',{name:'查看配置文件内容'}).waitFor();assert(await dialog.locator('.configuration-text').isHidden());await button('查看配置文件内容').click();await dialog.locator('.configuration-text').waitFor();await confirm('保存配置');await dialog.getByText('已保存',{exact:true}).waitFor();await close();
+ await page.getByLabel('画质',{exact:true}).selectOption('balanced');await button('保存配置').click();await dialog.getByRole('button',{name:'查看配置文件内容'}).waitFor();assert(await dialog.locator('.configuration-text').isHidden());await button('查看配置文件内容').click();await dialog.locator('.configuration-text').waitFor();await confirm('保存配置');await dialog.getByText('已保存',{exact:true}).waitFor();await close();assert.doesNotMatch(await footer.innerText(),/已保存/);
  await scenario('no-core');await button('一键安装').click();await dialog.getByText('未找到 MPV，将先安装 MPV，再安装播放配置。',{exact:true}).waitFor();
  const same=await dialog.elementHandle();assert.equal((await page.evaluate(()=>__preview.counts)).coreLaunches,0);
  await dialog.locator('.task-footer').getByRole('button',{name:'安装',exact:true}).evaluate(e=>{e.click();e.click();});
@@ -113,7 +161,6 @@ try {
  assert(await page.getByLabel('画质',{exact:true}).isDisabled());
  await button('高级选项').click();assert(await button('重新应用配置').isDisabled());
  assert(await button('一键卸载').isEnabled());assert(await button('设置').isEnabled());
- await scenario('preset-unapplied');await page.getByText('可重新应用配置',{exact:true}).waitFor();
  await scenario('ready');
  const extras=page.getByRole('region',{name:'播放增强',exact:true});
  for(const [value,statuses] of [['fresh',['未安装','未安装','未安装']],['partial',['已就绪','需要修复','需要修复']],['broken',['需要修复','已就绪','已就绪']],['ready',['已就绪','已就绪','已就绪']]]){
@@ -135,25 +182,25 @@ try {
      await alignedControls();
      await buttonTextSafe();
      const core=page.locator('[data-component=mpv]');
-     assert.deepEqual(await core.getByRole('button').allTextContents(),language==='en'?['Update','Default apps','Uninstall']:['更新','默认应用','卸载']);
+     assert.deepEqual(await core.getByRole('button').allTextContents(),language==='en'?['Update','Uninstall']:['更新','卸载']);
      if(theme==='dark'&&!scale){
       const colors=await core.locator('.mantine-Badge-root').evaluateAll(items=>items.map(e=>{const c=getComputedStyle(e);return [c.backgroundColor,c.color,c.borderRadius,c.fontWeight];}));
       assert.deepEqual(colors,[['rgba(255, 255, 255, 0.08)','rgb(201, 201, 201)','4px','500'],['rgba(203, 166, 247, 0.14)','rgb(203, 166, 247)','4px','500']]);
      }
-     await page.screenshot({path:path.join(output,`beta1-settings-${language}-${theme}-${size.width}-${scale?'200':'100'}.png`),animations:'disabled'});
+     await page.screenshot({path:path.join(output,`settings-${language}-${theme}-${size.width}-${scale?'200':'100'}.png`),animations:'disabled'});
      await button(back).click();await page.getByLabel(language==='en'?'Quality':'画质',{exact:true}).waitFor();
      assert(await viewport.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'configuration overflow');
      await alignedControls();
      await buttonTextSafe();
      assert(await page.locator('.save-bar').evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().bottom<=innerHeight+1));
-     await page.screenshot({path:path.join(output,`beta1-${language}-${theme}-${size.width}-${scale?'200':'100'}.png`),animations:'disabled'});
+     await page.screenshot({path:path.join(output,`${language}-${theme}-${size.width}-${scale?'200':'100'}.png`),animations:'disabled'});
      if(size.width===480&&scale){
       await button(language==='en'?'Advanced options':'高级选项').click();
       await button(language==='en'?'Reapply configuration':'重新应用配置').click();await dialog.locator('.changes').waitFor({state:'attached'});
       await buttonTextSafe();
       assert(await page.locator('.mantine-Modal-inner').evaluate(e=>e.scrollHeight<=e.clientHeight+1),'task modal has no outer native scrollbar');
       assert(await dialog.locator('.task-footer').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight),'task footer stays visible');
-      await page.screenshot({path:path.join(output,`beta2-dialog-${language}-${theme}-200.png`),animations:'disabled'});
+      await page.screenshot({path:path.join(output,`dialog-${language}-${theme}-200.png`),animations:'disabled'});
       await confirm(language==='en'?'Cancel':'取消');await dialog.waitFor({state:'hidden'});
      }
      await button(settings).click();
@@ -168,9 +215,9 @@ try {
  await page.locator('.page-scroll .mantine-ScrollArea-thumb').waitFor({state:'visible'});
  await viewport.focus();await page.keyboard.press('End');await page.waitForTimeout(400);
  assert(await viewport.evaluate(e=>e.scrollTop>0),'keyboard scroll works');
- await page.screenshot({path:path.join(output,'beta2-scrollbar.png'),animations:'disabled'});
+ await page.screenshot({path:path.join(output,'scrollbar.png'),animations:'disabled'});
  await page.emulateMedia({reducedMotion:'reduce',forcedColors:'active'});await button('Back').click();assert.equal(await page.locator('.page-content').evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
- await page.screenshot({path:path.join(output,'beta1-forced-colors.png'),animations:'disabled'});
+ await page.screenshot({path:path.join(output,'forced-colors.png'),animations:'disabled'});
  await page.emulateMedia({forcedColors:'none'});
  await page.setViewportSize({width:1040,height:760});
  await page.evaluate(()=>{__preview.wingetMissing=true;__preview.autoUpdate=true;});
@@ -188,11 +235,27 @@ try {
  await dialog.locator('header').getByRole('button',{name:'关闭'}).click();
  await dialog.waitFor({state:'hidden'});
  await button('设置').click();await button('查看更新').click();
- await dialog.getByText('0.2.2',{exact:true}).waitFor();
+ await dialog.getByText('0.2.3',{exact:true}).waitFor();
+ const notes=dialog.locator('section.update-notes');
+ assert.equal(await notes.locator('h2,h3').count(),2);
+ assert.equal(await notes.locator('li').count(),2);
+ assert.equal(await notes.locator('strong').innerText(),'MPV');
+ assert.equal(await notes.locator('code').innerText(),'mpv.conf');
+ assert.equal(await notes.locator('img').count(),0);
  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
  for(const query of ['?updateFailure=verify','?updates=linux','']){
   await page.goto(pathToFileURL(path.join(output,'preview.html')).href+query);
   await page.locator('main[aria-busy=false]').waitFor();
+  if(query.includes('linux')){
+   await button('设为默认播放器').click();await dialog.getByText('other.desktop').waitFor();
+   await confirm('取消');await dialog.waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>__preview.counts.confirm),0);
+   await page.evaluate(()=>__preview.videoFailure=true);
+   await button('设为默认播放器').click();await confirm('设为默认播放器');await dialog.getByRole('alert').waitFor();
+   assert(await dialog.getByRole('button',{name:'默认应用设置'}).isEnabled());
+   await page.evaluate(()=>__preview.videoFailure=false);
+   await confirm('重新准备');await confirm('设为默认播放器');await dialog.getByText('操作完成。').waitFor();await close();
+   await button('已是默认播放器').waitFor();
+  }
   await page.evaluate(()=>__preview.autoUpdate=true);
   await button('设置').click();await button('检查更新').click();
   if(query.includes('linux')){

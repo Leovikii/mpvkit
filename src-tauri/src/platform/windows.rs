@@ -211,12 +211,20 @@ pub fn playback_config(hardware_decoding: bool) -> &'static str {
 }
 
 pub fn open_default_apps() -> Result<()> {
-    open_system_uri(
-        "ms-settings:defaultapps",
-        "settings_open",
-        "无法打开系统设置，请手动进入设置 → 应用 → 默认应用。",
-        "integration",
-    )
+    let open = |uri| {
+        open_system_uri(
+            uri,
+            "settings_open",
+            "无法打开系统设置，请手动进入设置 → 应用 → 默认应用。",
+            "integration",
+        )
+    };
+    if let Some(uri) = super::desktop::default_apps_uri()
+        && open(uri).is_ok()
+    {
+        return Ok(());
+    }
+    open("ms-settings:defaultapps")
 }
 
 pub fn open_app_installer() -> Result<()> {

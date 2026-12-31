@@ -6,7 +6,7 @@ import os from 'node:os';
 import net from 'node:net';
 import {spawn,execFileSync} from 'node:child_process';
 const wsl = /microsoft/i.test(os.release());
-const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-beta1-ui-'));
+const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-ui-'));
 const root=path.join(sandbox,'data');
 await fs.mkdir(path.join(root,'test-tools/updates'),{recursive:true});
 await fs.writeFile(path.join(root,'test-tools/updates/releases-1.json'),'[]');
@@ -14,7 +14,7 @@ await fs.writeFile(path.join(root,'test-tools/updates/releases-1.json'),'[]');
 const listener=net.createServer();await new Promise(r=>listener.listen(0,'127.0.0.1',r));const port=listener.address().port;await new Promise(r=>listener.close(r));
 const log=await fs.open(path.join(sandbox,'window.log'),'w');
 const executable=path.resolve(process.env.MPVKIT_TEST_EXECUTABLE||'src-tauri/target/debug/mpvkit');
-const child=spawn(executable,[],{env:{...process.env,GDK_BACKEND:'wayland',WAYLAND_DEBUG:'1',MPVKIT_TEST_MODE:'1',MPVKIT_TEST_ROOT:root,MPVKIT_TEST_ASSETS:path.resolve(process.env.MPVKIT_TEST_ASSETS||'.local/linux-v018/assets'),XDG_DATA_HOME:path.join(sandbox,'xdg-data'),XDG_CACHE_HOME:path.join(sandbox,'cache'),WEBKIT_INSPECTOR_HTTP_SERVER:`127.0.0.1:${port}`},stdio:['ignore',log.fd,log.fd]});
+const child=spawn(executable,[],{env:{...process.env,GDK_BACKEND:'wayland',WAYLAND_DEBUG:'1',MPVKIT_TEST_MODE:'1',MPVKIT_TEST_ROOT:root,MPVKIT_TEST_ASSETS:path.resolve(process.env.MPVKIT_TEST_ASSETS||'.local/source-research'),XDG_DATA_HOME:path.join(sandbox,'xdg-data'),XDG_CACHE_HOME:path.join(sandbox,'cache'),WEBKIT_INSPECTOR_HTTP_SERVER:`127.0.0.1:${port}`},stdio:['ignore',log.fd,log.fd]});
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 async function wait(check,label){let last;for(let end=Date.now()+20000;Date.now()<end;){assert.equal(child.exitCode,null,'native application exited');try{const result=await check();if(result)return result;}catch(error){last=error;}await pause(70);}throw Error('Timeout: '+label+' '+(last?.message||''));}
 let ws,readPage;

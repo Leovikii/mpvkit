@@ -43,8 +43,8 @@ test("native application updates: startup once, preview preference, logs, progre
   const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-updates-')),root=path.join(sandbox,'data');
   const fixtures=path.join(root,'test-tools/updates'); await fs.mkdir(fixtures,{recursive:true});
   const prefix='https://github.com/Leovikii/mpvkit/releases/download/';
-  const version='0.2.2-rc.2';
-  const win='MpvKit_'+version+'_x64-setup.exe',linux='mpvkit-bin-0.2.2rc2-1-x86_64.pkg.tar.zst';
+  const version='0.2.3-rc.2';
+  const win='MpvKit_'+version+'_x64-setup.exe',linux='mpvkit-bin-0.2.3rc2-1-x86_64.pkg.tar.zst';
   const metadata=JSON.stringify({version,notes:'更新日志 <script>must stay text</script>\n'+'- Preview fix / 改进更新与配置保存。\n'.repeat(60),pub_date:'2026-10-28T00:00:00Z',platforms:{'windows-x86_64':{url:prefix+'v'+version+'/'+win,signature:'isolated-fixture-not-an-installer'}}});
   const contents={[win]:'fixture',[win+'.sig']:'signature',[linux]:'fixture',[linux+'.tauri.sig']:'signature','latest.json':metadata};
   contents.SHA256SUMS=Object.entries(contents).map(([name,bytes])=>hash(bytes)+'  '+name).sort().join('\n')+'\n';
@@ -87,7 +87,7 @@ test("native application updates: startup once, preview preference, logs, progre
     await writeIndex({schemaVersion:1,stable:null,preview:release});
     await toggle.focus(); await p.keyboard.press('Space'); await p.waitForFunction(()=>document.querySelector('#preview-update-switch')?.checked); await p.waitForFunction(()=>!document.querySelector('#preview-update-switch')?.disabled); assert((await ipc(p,'read_app_settings')).previewUpdates);
     await check().click(); const modal=p.getByRole('dialog'); await modal.waitFor();
-    assert.match(await modal.locator('pre').innerText(),/<script>must stay text<\/script>/);
+    assert.match(await modal.locator('section.update-notes').innerText(),/<script>must stay text<\/script>/);
     assert.equal(await modal.locator('script').count(),0);
     await assertButtonTypography(p);
     await p.screenshot({path:path.join(artifacts,'update-dialog.png')});
@@ -193,7 +193,7 @@ test("native application updates: startup once, preview preference, logs, progre
     await modal.getByRole('button',{name:'Download',exact:true}).click();
     await emit({phase:'download',percent:50});await modal.getByRole('progressbar',{name:'Downloading…',exact:true}).waitFor();
     await emit({phase:'prepare',percent:null});await modal.locator('.task-progress').getByText('Preparing…',{exact:true}).waitFor();
-    await p.evaluate(()=>window.__finishUpdate({id:'prepared',changes:['mpvkit-bin 0.2.2beta3-1 (x86_64)','dependency 1.0 (any)']}));
+    await p.evaluate(()=>window.__finishUpdate({id:'prepared',changes:['mpvkit-bin 0.2.3beta3-1 (x86_64)','dependency 1.0 (any)']}));
     await modal.getByText('Installation preview',{exact:true}).waitFor();
     await modal.getByRole('button',{name:'Install',exact:true}).click();
     await modal.locator('.task-progress').getByText('Waiting for authorization or installation…',{exact:true}).waitFor();
@@ -205,12 +205,12 @@ test("native application updates: startup once, preview preference, logs, progre
     await modal.getByRole('button',{name:'Check for updates',exact:true}).click();await modal.getByRole('button',{name:'Download',exact:true}).waitFor();
     assert(await sameDialog.evaluate(element=>element.isConnected),'retry retains the same dialog');
     await modal.getByRole('button',{name:'Download',exact:true}).click();
-    await p.evaluate(()=>window.__finishUpdate({id:'prepared',changes:['mpvkit-bin 0.2.2beta3-1 (x86_64)']}));
+    await p.evaluate(()=>window.__finishUpdate({id:'prepared',changes:['mpvkit-bin 0.2.3beta3-1 (x86_64)']}));
     await modal.getByRole('button',{name:'Install',exact:true}).click();
     await p.evaluate(()=>window.__finishUpdate());
     await modal.getByText('Updated. Restarting…',{exact:true}).waitFor();
     assert.equal(await modal.getByRole('link').count(),0);assert.equal(await p.evaluate(()=>window.__installCalls),3);assert.equal(await p.evaluate(()=>window.__prepareCalls),3);
-    await fs.writeFile(path.join(artifacts,'result.json'),JSON.stringify({passed:true,checks:['startup once','default preview off','no stable','offline retry','preview preference','plain text release notes','later/reopen','test install blocked','preference late response','dirty draft protection','Windows progress and failure','Linux progress, preview, authorization cancellation, retry and completion (mocked)']},null,2));
+    await fs.writeFile(path.join(artifacts,'result.json'),JSON.stringify({passed:true,checks:['startup once','default preview off','no stable','offline retry','preview preference','escaped release notes','later/reopen','test install blocked','preference late response','dirty draft protection','Windows progress and failure','Linux progress, preview, authorization cancellation, retry and completion (mocked)']},null,2));
     assert.deepEqual(session.errors,[]);
   } finally {if(session)await session.stop();}
 });
@@ -226,7 +226,7 @@ test("native WinGet terminal launch keeps package decisions native", {timeout:30
     await fs.writeFile(mode,"console");await runCore(p,"install");
     for(let i=0;i<50&&!await exists(path.join(global,"test-tools/console-input.txt"));i++)await sleep(100);
     assert.equal(await fs.readFile(path.join(global,"test-tools/console-input.txt"),"utf8"),"true");
-    for(const value of ["cancel","failed","false-success"]) {
+    for(const value of ["cancel","failed","no-update","false-success"]) {
       await fs.writeFile(mode,value);const result=await runCore(p,"install");assert.equal(result.success,value==="false-success");
       await sleep(400);assert(!(await ipc(p,"setup_status")).playerInstalled);
     }
@@ -236,6 +236,11 @@ test("native WinGet terminal launch keeps package decisions native", {timeout:30
     assert((await ipc(p,"setup_status")).componentsReady);
     const core=path.join(global,"system-mpv/mpv.exe"),before=hash(await fs.readFile(core));
     await runCore(p,"upgrade");await sleep(400);assert.equal(hash(await fs.readFile(core)),before);
+    await fs.writeFile(mode,"no-update");
+    const current=await runCore(p,"upgrade");
+    assert.equal(current.success,true);assert.equal(current.unchanged,"current");
+    assert.equal(current.exitCode,-1978335189);
+    await fs.writeFile(mode,"");
     const manifest=JSON.parse(await fs.readFile(path.join(root,".mpvkit/install.json")));
     assert(!manifest.files.some(f=>f.path.endsWith('mpv.exe')));
     await fs.writeFile(path.join(root,"user.txt"),"keep");await runCore(p,"uninstall");
@@ -247,8 +252,8 @@ test("native WinGet terminal launch keeps package decisions native", {timeout:30
   } finally {await session?.stop();}
 });
 
-test("native v018 startup window sizing and stable resize", {timeout:600000}, async()=>{
-  const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),"mpvkit-v018-window-")),global=path.join(sandbox,"data"),root=path.join(global,"config/mpv");
+test("native startup window sizing and stable resize", {timeout:600000}, async()=>{
+  const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),"mpvkit-window-")),global=path.join(sandbox,"data"),root=path.join(global,"config/mpv");
   const artifacts=path.join(repository,".local/e2e-artifacts",path.basename(sandbox));await fs.mkdir(artifacts,{recursive:true});
   const player=path.join(global,"system-mpv/mpv.exe");let session,child,pipe;
   let pointer;
@@ -309,11 +314,11 @@ test("native v018 startup window sizing and stable resize", {timeout:600000}, as
   }finally{await fs.writeFile(path.join(artifacts,"window-rects.json"),JSON.stringify(records,null,2));if(child&&child.exitCode===null)controlProcess(child.pid,player,"stop");if(session)await session.stop();console.log("Window sizing evidence: "+artifacts);}
 });
 
-test("native v018 uosc layout, actual playback modes and stats", {timeout:600000}, async()=>{
-  const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),"mpvkit-v018-")),global=path.join(sandbox,"data"),root=path.join(global,"config/mpv");
+test("native uosc layout, actual playback modes and stats", {timeout:600000}, async()=>{
+  const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),"mpvkit-")),global=path.join(sandbox,"data"),root=path.join(global,"config/mpv");
   const artifacts=path.join(repository,".local/e2e-artifacts",path.basename(sandbox));await fs.mkdir(artifacts,{recursive:true});
   const player=path.join(global,"system-mpv/mpv.exe");let session,child;
-  const pipe=String.raw`\\.\pipe\mpvkit-v018-`+crypto.randomUUID();
+  const pipe=String.raw`\\.\pipe\mpvkit-`+crypto.randomUUID();
   let pointer;
   const call=async(...commands)=>{
     const results=[];
@@ -495,11 +500,11 @@ test("native v018 uosc layout, actual playback modes and stats", {timeout:600000
     await launch(["--keep-open=no"]);await call(["set_property","playlist-pos",2]);await wait(async()=>await get("playlist-pos")===2&&typeof await get("time-pos")==="number");await call(["seek",2.8,"absolute+exact"],["set_property","pause",false]);await wait(()=>child.exitCode!==null,"sequential exits without keep-open");assert.equal(child.exitCode,0);child=null;
     for(const log of logs){const contents=await fs.readFile(log,"utf8");assert(!/Lua error|Error parsing option|stack traceback/.test(contents),contents.slice(-5000));}
     assert.deepEqual(session.errors,[]);await fs.writeFile(path.join(artifacts,"result.json"),JSON.stringify({passed:true,root,sandbox,checks:["shared config transaction","unmodified upstream hash","centered layout","native mouse buttons","native menu","native independent loops and shuffle","directory and playlist","loop EOF","stats","fullscreen","options reload","process restart"]},null,2));
-  }finally{if(child&&child.exitCode===null)controlProcess(child.pid,player,"stop");if(session)await session.stop();console.log("v018 evidence: "+artifacts);}
+  }finally{if(child&&child.exitCode===null)controlProcess(child.pid,player,"stop");if(session)await session.stop();console.log("evidence: "+artifacts);}
 });
 
 test("native auto continue, natural folder queue and subtitle language suffixes", {timeout:180000}, async()=>{
-  const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),"mpvkit-v018-autoplay-")),global=path.join(sandbox,"data"),root=path.join(global,"config/mpv");
+  const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),"mpvkit-autoplay-")),global=path.join(sandbox,"data"),root=path.join(global,"config/mpv");
   const artifacts=path.join(repository,".local/e2e-artifacts",path.basename(sandbox));await fs.mkdir(artifacts,{recursive:true});
   const player=path.join(global,"system-mpv/mpv.exe"),pipe=String.raw`\\.\pipe\mpvkit-autoplay-`+crypto.randomUUID();let session,child;
   const call=async(...commands)=>probeMpv(pipe,commands),get=async key=>(await call(["get_property",key]))[0];
@@ -679,8 +684,8 @@ async function runCore(page,action) {
 }
 async function advanced(page) { const summary=page.locator("main button").filter({hasText:/^Advanced options$/}); if (await summary.getAttribute("aria-expanded") !== "true") await summary.click(); }
 async function heading(page,name) {await page.getByRole("heading",{name,exact:true}).first().waitFor();}
-test("native v016 install, manual configuration, native profiles and unified save", {timeout:900000}, async()=>{
- const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-v016-')); const global=path.join(sandbox,'data'); const root=path.join(global,'config/mpv');
+test("native install, manual configuration, native profiles and unified save", {timeout:900000}, async()=>{
+ const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-')); const global=path.join(sandbox,'data'); const root=path.join(global,'config/mpv');
  const artifacts=path.join(repository,'.local/e2e-artifacts',path.basename(sandbox));await fs.mkdir(artifacts,{recursive:true});let session;const children=[];
  const copied=path.join(sandbox,'中文 空格','mpvkit.exe');await fs.mkdir(path.dirname(copied),{recursive:true});await fs.copyFile(executable,copied);
  try{
@@ -716,7 +721,7 @@ test("native v016 install, manual configuration, native profiles and unified sav
   // Real system core: read the isolated native MPV_HOME without --config-dir.
   const media=path.join(sandbox,'媒体 test.wav');await fs.writeFile(media,wav());const mpv=path.join(global,'system-mpv/mpv.exe');
   const start=async(label)=>{
-    const pipe='\\\\.\\pipe\\mpvkit-v016-'+crypto.randomUUID();
+    const pipe='\\\\.\\pipe\\mpvkit-'+crypto.randomUUID();
     const env={...process.env,MPVKIT_TEST_MODE:"1",MPVKIT_TEST_ROOT:global};env.MPV_HOME=root;const child=spawn(mpv,['--input-ipc-server='+pipe,'--ao=null','--idle=yes','--pause=yes','--log-file='+path.join(artifacts,label+'.log'),media],{env,windowsHide:true,stdio:'ignore'});children.push({pid:child.pid,mpv});
     return pipe;
   };
@@ -730,7 +735,7 @@ test("native v016 install, manual configuration, native profiles and unified sav
   assert(!await exists(path.join(root,'.mpvkit/pending.json')));
   assert(!await exists(path.join(root,'.mpvkit/playback.json')));await probeMpv(direct,[['quit']]);children.pop();
   session=await startApp(sandbox,global);await heading(session.page,'Configuration');assert.equal((await ipc(session.page,'read_settings')).profile,'high-quality');
-  const q=session.page;await configuration(q);const managedPipe='\\\\.\\pipe\\mpvkit-v016-'+crypto.randomUUID();await fs.appendFile(confPath,'\ninput-ipc-server='+managedPipe+'\nao=null\nidle=yes\n');
+  const q=session.page;await configuration(q);const managedPipe='\\\\.\\pipe\\mpvkit-'+crypto.randomUUID();await fs.appendFile(confPath,'\ninput-ipc-server='+managedPipe+'\nao=null\nidle=yes\n');
   const launched=spawn(mpv,['--config-dir='+root,'--',media],{windowsHide:true,stdio:'ignore',env:{...process.env,MPV_HOME:root}});children.push({pid:launched.pid,mpv});
   assert.equal((await probeMpv(managedPipe,[['get_property','scale']]))[0],'ewa_lanczossharp');assert.equal((await probeMpv(managedPipe,[['get_property','volume']]))[0],23);
   await probeMpv(managedPipe,[['quit']]);children.pop();
@@ -750,12 +755,12 @@ test("native v016 install, manual configuration, native profiles and unified sav
   await fs.writeFile(confPath,prior);
   await q.screenshot({animations:"disabled",path:path.join(artifacts,'status.png')});assert.deepEqual(session.errors,[]);
   await fs.writeFile(path.join(artifacts,'result.json'),JSON.stringify({sandbox,root,checks:['native install','no MpvKit media registration','direct config','manual edits','preview cancel','native profile','GUI-closed save','system MPV direct launch'],passed:true},null,2));
- }catch(error){console.error(error);throw error;}finally{for(const c of children)try{controlProcess(c.pid,c.mpv,'stop');}catch{}if(session)await session.stop();console.log('v016 evidence: '+artifacts);}
+ }catch(error){console.error(error);throw error;}finally{for(const c of children)try{controlProcess(c.pid,c.mpv,'stop');}catch{}if(session)await session.stop();console.log('evidence: '+artifacts);}
 });
 
 
 test("native single instance restores its window and dispatches helpers before GUI",{timeout:90000},async()=>{
- const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-beta1-instance-')),root=path.join(sandbox,'data');let session;
+ const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-instance-')),root=path.join(sandbox,'data');let session;
  const artifacts=path.join(repository,'.local/e2e-artifacts',path.basename(sandbox));await fs.mkdir(artifacts,{recursive:true});
  const env={...process.env,MPVKIT_TEST_MODE:'1',MPVKIT_TEST_ROOT:root};
  const probe=(...args)=>JSON.parse(run('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(repository,'scripts/test-window.ps1'),'-ProcessId',String(session.app.pid),'-ExpectedExecutable',executable,...args]));
@@ -780,7 +785,7 @@ test("native single instance restores its window and dispatches helpers before G
 });
 
 test("native two pages, language, theme, logs and GitHub attribution",{timeout:90000},async()=>{
- const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-beta1-ui-')),global=path.join(sandbox,'data');let session;
+ const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-ui-')),global=path.join(sandbox,'data');let session;
  const artifacts=path.join(repository,'.local/e2e-artifacts',path.basename(sandbox));await fs.mkdir(artifacts,{recursive:true});
  try {
   session=await startApp(sandbox,global);const p=session.page;await english(p);
@@ -820,8 +825,8 @@ test("native two pages, language, theme, logs and GitHub attribution",{timeout:9
  } finally {await session?.stop();console.log('Two-page evidence: '+artifacts);}
 });
 
-test("native v016 real playback: keys, menu, position-only resume and font", {timeout:600000}, async()=>{
-  const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),"mpvkit-v016-player-")),global=path.join(sandbox,"data"),root=path.join(global,"config/mpv");
+test("native real playback: keys, menu, position-only resume and font", {timeout:600000}, async()=>{
+  const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),"mpvkit-player-")),global=path.join(sandbox,"data"),root=path.join(global,"config/mpv");
   const artifacts=path.join(repository,".local/e2e-artifacts",path.basename(sandbox));await fs.mkdir(artifacts,{recursive:true});
   const ffmpeg=process.env.MPVKIT_FFMPEG;assert(ffmpeg,"Set MPVKIT_FFMPEG to the fixed fixture generator");
   verifyFFmpeg(hash(await fs.readFile(ffmpeg)));
@@ -879,7 +884,7 @@ test("native v016 real playback: keys, menu, position-only resume and font", {ti
 
 
 test("native preset notice and reapply preserve choices, protect files and commit revision only on success",{timeout:240000},async()=>{
- const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-beta2-preset-')),global=path.join(sandbox,'data'),root=path.join(global,'config/mpv');let session;
+ const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-preset-')),global=path.join(sandbox,'data'),root=path.join(global,'config/mpv');let session;
  try {
   session=await startApp(sandbox,global);const p=session.page;await english(p);await installComponents(p);
   const manifest=path.join(root,'.mpvkit/install.json'),input=path.join(root,'input.conf');
@@ -930,7 +935,7 @@ test("native preset notice and reapply preserve choices, protect files and commi
 });
 
 test("native combined install, save, stale protection and full removal",{timeout:900000},async()=>{
- const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-beta1-flow-')),global=path.join(sandbox,'data'),root=path.join(global,'config/mpv');let session;
+ const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-flow-')),global=path.join(sandbox,'data'),root=path.join(global,'config/mpv');let session;
  try {
   session=await startApp(sandbox,global);const p=session.page;await english(p);const dialog=p.getByRole('dialog');
   assert(await p.getByLabel('Quality',{exact:true}).isEnabled());
@@ -977,17 +982,17 @@ test("native installation confirms before acquiring assets and protects the appr
  }finally{await session?.stop();}
 });
 
-test("native rc1 menus save four defaults and reflect actual properties",{timeout:240000},async()=>{
- const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-rc1-menu-')),global=path.join(sandbox,'data'),root=path.join(global,'config/mpv');
+test("native menus save four defaults and reflect actual properties",{timeout:240000},async()=>{
+ const sandbox=await fs.mkdtemp(path.join(os.tmpdir(),'mpvkit-menu-')),global=path.join(sandbox,'data'),root=path.join(global,'config/mpv');
  const artifacts=path.join(repository,'.local/e2e-artifacts',path.basename(sandbox));await fs.mkdir(artifacts,{recursive:true});
- const player=path.join(global,'system-mpv/mpv.exe'),pipe=String.raw`\\.\pipe\mpvkit-rc1-`+crypto.randomUUID();let session,child;
+ const player=path.join(global,'system-mpv/mpv.exe'),pipe=String.raw`\\.\pipe\mpvkit-`+crypto.randomUUID();let session,child;
  const call=async(...commands)=>probeMpv(pipe,commands),get=async key=>(await call(['get_property',key]))[0];
  async function wait(check,label){const until=Date.now()+15000;while(Date.now()<until){try{if(await check())return;}catch{}await sleep(80);}assert.fail(label);}
  const statePath=path.join(root,'.mpvkit/settings.json'),manifestPath=path.join(root,'.mpvkit/install.json'),confPath=path.join(root,'mpv.conf');
  const state=async()=>JSON.parse(await fs.readFile(statePath,'utf8'));
  const saved=async(item,value)=>wait(async()=>(await state()).settings[item]===value&&!await exists(path.join(root,'.mpvkit/pending.json')),'saved '+item+'='+value);
  let probeId=0;
- const inspect=async()=>{const id=String(++probeId);await call(['script-message-to','uosc','rc1-inspect',id]);let data;await wait(async()=>{data=await get('user-data/rc1-menu');return data.id===id;},'menu inspection');return data;};
+ const inspect=async()=>{const id=String(++probeId);await call(['script-message-to','uosc','inspect',id]);let data;await wait(async()=>{data=await get('user-data/menu');return data.id===id;},'menu inspection');return data;};
  async function submenu(id){await call(['script-message-to','uosc','close-menu','mpvkit-menu']);await wait(async()=>(await inspect()).items.length===0,'previous menu closed');await call(['script-message-to','mpvkit','menu',id]);await wait(async()=>(await inspect()).current===id,'submenu '+id);return (await inspect()).items;}
  async function choose(id,index){await submenu(id);await call(['keypress','HOME']);for(let i=0;i<index;i++)await call(['keypress','DOWN']);await call(['keypress','ENTER']);await sleep(180);return (await inspect()).items;}
  const launch=async media=>{
@@ -1013,9 +1018,9 @@ test("native rc1 menus save four defaults and reflect actual properties",{timeou
   const main=path.join(root,'scripts/uosc/main.lua'),upstream=await fs.readFile(main);
   const fixed=JSON.parse(await fs.readFile(path.join(repository,'resources/component-files.json'),'utf8'));
   assert.equal(hash(upstream),fixed.uosc.find(f=>f.path==='scripts/uosc/main.lua').sha256,'fixed upstream bytes before private instrumentation');
-  await fs.appendFile(main,`\nmp.register_script_message('rc1-inspect',function(id)
+  await fs.appendFile(main,`\nmp.register_script_message('inspect',function(id)
    local m=Elements.menu;local items={};if m then for _,i in ipairs(m.current.items) do items[#items+1]={title=i.title,value=i.value,active=i.active} end end
-   mp.set_property_native('user-data/rc1-menu',{id=id,items=items,current=m and m.current.id or '',selected=m and m.current.selected_index or 0,scroll=m and m.current.scroll_y or 0})
+   mp.set_property_native('user-data/menu',{id=id,items=items,current=m and m.current.id or '',selected=m and m.current.selected_index or 0,scroll=m and m.current.scroll_y or 0})
   end)\n`);
   const manifest=JSON.parse(await fs.readFile(manifestPath));manifest.files.find(f=>f.path==='scripts/uosc/main.lua').sha256=hash(await fs.readFile(main));await fs.writeFile(manifestPath,JSON.stringify(manifest));
   const manager=await ipc(p,'read_settings'); // Keep the GUI draft from before player changes.
@@ -1066,5 +1071,5 @@ test("native rc1 menus save four defaults and reflect actual properties",{timeou
    plan=await ipc(p,'preview_install',{settings:manager,reapply});await ipc(p,'apply_deployment',{previewId:plan.id});assert.equal((await state()).settings.hdr,'on');assert.equal((await state()).settings.whenFinished,'keep-open');
   }
   evidence.saved=await state();await fs.writeFile(path.join(artifacts,'result.json'),JSON.stringify({passed:true,evidence},null,2));assert.deepEqual(session.errors,[]);
- }finally{if(child&&child.exitCode===null)controlProcess(child.pid,player,'stop');await session?.stop();console.log('RC.1 menu evidence: '+artifacts);}
+ }finally{if(child&&child.exitCode===null)controlProcess(child.pid,player,'stop');await session?.stop();console.log('menu evidence: '+artifacts);}
 });

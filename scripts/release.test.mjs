@@ -49,14 +49,14 @@ function publicationFixture(t, version = versionCheck()) {
 }
 
 test('publication creates a public release and uploads the manifest only after verified packages', async t => {
-  const f = publicationFixture(t, '0.2.0-rc.1');
+  const f = publicationFixture(t, '0.2.2-rc.1');
   const currentVersion = versionCheck();
   const versionFiles = ['package.json', 'src-tauri/tauri.conf.json', 'src-tauri/Cargo.toml'];
   const readFile = fs.readFileSync;
   t.mock.method(fs, 'readFileSync', (file, ...args) => {
-    if (file === 'docs/v0.2.0-rc.1/notes.md') return '# Preview notes\n';
+    if (file === 'docs/v0.2.2-rc.1/notes.md') return '# Preview notes\n';
     const content = readFile(file, ...args);
-    return versionFiles.includes(file) ? content.replace(`"${currentVersion}"`, '"0.2.0-rc.1"') : content;
+    return versionFiles.includes(file) ? content.replace(`"${currentVersion}"`, '"0.2.2-rc.1"') : content;
   });
   await publishRelease(f.options);
   assert.equal(f.created.length, 1);
@@ -73,7 +73,11 @@ test('publication creates a public release and uploads the manifest only after v
   assert(!f.calls.some(args => args.includes('--clobber')));
   const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8');
   assert(!workflow.includes('arch_package')); assert(!workflow.includes('aur-recipe'));
-  assert.match(workflow, /needs: \[prepare, package\]/);
+  assert.match(workflow, /needs: \[prepare, build\]/);
+  assert.match(workflow, /needs.build.result == 'skipped' && inputs.build_run != ''/);
+  assert.match(workflow, /needs.build.result == 'skipped' && inputs.build_run == ''/);
+  assert.match(workflow, /name: publish-assets/);
+  assert(!workflow.includes("outputs.tag == 'v"));
   assert(workflow.indexOf('node .local/workflow/scripts/verify-release.mjs gate') < workflow.indexOf('node .local/workflow/scripts/publish-release.mjs'));
 });
 
@@ -208,7 +212,7 @@ test('Arch resource layout and release completeness use actual source mapping', 
     assert.equal(result.platforms['linux-x86_64'].signature, 'Linux signature');
     const recipe = fs.readFileSync('packaging/arch/PKGBUILD', 'utf8');
     assert(recipe.includes("'polkit'")); assert(!recipe.includes('cargo')); assert(!recipe.includes('SKIP'));
-    assert.equal(archVersion('0.2.0-alpha.3'), '0.2.0alpha3');
+    assert.equal(archVersion('0.2.2-alpha.3'), '0.2.2alpha3');
     assert.equal(result.notes, 'UTF-8 更新日志');
     assert.equal(result.platforms['windows-x86_64'].signature, 'fixture signature');
   } finally { fs.rmSync(root, { recursive: true }); }

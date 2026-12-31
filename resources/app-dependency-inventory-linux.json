@@ -10,9 +10,9 @@
     "随应用分发保留原文；完整声明与适用源码材料仍需审阅。"
   ],
   "inputs": {
-    "src-tauri/Cargo.toml": "ba5fc0ebcf3ba7def10b10c7e4f3df1bcef080b1c8c72e08c78baa6e7b30da36",
-    "src-tauri/Cargo.lock": "e723c843778c4a878ec633c563122ec4b6d9d991685ebe234c37f72bbeae2905",
-    "package.json": "4aa60932690824036fdcb984f960a7e60caa50c7c0657ce8db0d0f535ef14f53",
+    "src-tauri/Cargo.toml": "e174c8e59da4b72a7b293edee80e3ce0d281698b16758fa52ebdd2fba5912004",
+    "src-tauri/Cargo.lock": "353e220bbaa47b02d3f24ee79fa01324e00dc6891418a65bad8b645fcc2511d1",
+    "package.json": "b3270e9601954b86cf06c924d9908cff0a517b92ddc16184c347eea9e6bed3da",
     "pnpm-lock.yaml": "0a9a30fcc969650743d2c6c4284b39ef97f85c41a1c571604fd9dd17077e2908",
     "resources/app-license-supplements.json": "b748bcc2b139eaf804e8139c4657d854e08da835def767e708cd6563f68efadd"
   },
