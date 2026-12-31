@@ -670,16 +670,16 @@ mod tests {
     #[test]
     fn releases_filter_previews_and_compare_versions_not_dates() {
         assert!(
-            select(vec![release("0.2.0-alpha.3")], false)
+            select(vec![release("0.2.2-alpha.3")], false)
                 .unwrap()
                 .is_none()
         );
         let choice = |preview| {
             select(
                 vec![
-                    release("0.2.0"),
+                    release("0.2.2"),
                     release("0.3.0-alpha.3"),
-                    release("0.2.0-rc.1"),
+                    release("0.2.2-rc.1"),
                 ],
                 preview,
             )
@@ -688,15 +688,15 @@ mod tests {
             .0
             .to_string()
         };
-        assert_eq!(choice(false), "0.2.0");
+        assert_eq!(choice(false), "0.2.2");
         assert_eq!(choice(true), "0.3.0-alpha.3");
         assert_eq!(
-            select(vec![release("0.2.0-rc.1"), release("0.2.0")], true)
+            select(vec![release("0.2.2-rc.1"), release("0.2.2")], true)
                 .unwrap()
                 .unwrap()
                 .0
                 .to_string(),
-            "0.2.0"
+            "0.2.2"
         );
         let mut incomplete = release("9.0.0");
         incomplete.assets.pop();
@@ -705,7 +705,7 @@ mod tests {
         draft.draft = true;
         assert!(select(vec![draft], true).unwrap().is_none());
         for kind in ["digest", "url", "duplicate", "channel"] {
-            let mut r = release("0.2.0");
+            let mut r = release("0.2.2");
             match kind {
                 "digest" => r.assets[0].digest = None,
                 "url" => r.assets[0].browser_download_url = "https://evil.invalid/x".into(),
@@ -719,16 +719,16 @@ mod tests {
             assert!(select(vec![r], true).is_err(), "{kind}");
         }
         for bad in [
-            "http://github.com/Leovikii/mpvkit/releases/download/v0.2.0/x",
-            "https://github.com/other/mpvkit/releases/download/v0.2.0/x",
-            "https://github.com/Leovikii/mpvkit/releases/download/v0.2.0/%2e%2e/x",
+            "http://github.com/Leovikii/mpvkit/releases/download/v0.2.2/x",
+            "https://github.com/other/mpvkit/releases/download/v0.2.2/x",
+            "https://github.com/Leovikii/mpvkit/releases/download/v0.2.2/%2e%2e/x",
         ] {
-            assert!(release_url(bad, Some(&"0.2.0".parse().unwrap())).is_err());
+            assert!(release_url(bad, Some(&"0.2.2".parse().unwrap())).is_err());
         }
     }
     #[test]
     fn checksums_must_cover_every_asset_once_and_match_release_digests() {
-        let release = release("0.2.0");
+        let release = release("0.2.2");
         let sums = release
             .assets
             .iter()
@@ -760,7 +760,7 @@ mod tests {
     fn update_redirects_and_missing_config_locks_stay_bounded() {
         for ok in [
             "https://api.github.com/repos/Leovikii/mpvkit/releases",
-            "https://github.com/Leovikii/mpvkit/releases/download/v0.2.0/latest.json",
+            "https://github.com/Leovikii/mpvkit/releases/download/v0.2.2/latest.json",
             "https://release-assets.githubusercontent.com/file",
             "https://objects.githubusercontent.com/file",
         ] {

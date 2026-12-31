@@ -61,3 +61,40 @@ pub const UOSC_HELPER: &str = "scripts/uosc/bin/ziggy-linux";
 #[cfg(all(test, target_os = "windows"))]
 #[path = "linux_core.rs"]
 mod linux_core_contract;
+
+pub const VIDEO_FORMATS: [(&str, &str); 6] = [
+    (".mp4", "video/mp4"),
+    (".mkv", "video/x-matroska"),
+    (".webm", "video/webm"),
+    (".avi", "video/x-msvideo"),
+    (".mov", "video/quicktime"),
+    (".mpeg", "video/mpeg"),
+];
+
+fn video_status(count: usize) -> &'static str {
+    if count == 0 {
+        "none"
+    } else if count == VIDEO_FORMATS.len() {
+        "all"
+    } else {
+        "partial"
+    }
+}
+#[test]
+fn only_common_video_types_are_counted() {
+    assert!(
+        VIDEO_FORMATS
+            .iter()
+            .all(|(_, mime)| mime.starts_with("video/"))
+    );
+    assert_eq!(video_status(0), "none");
+    assert_eq!(video_status(1), "partial");
+    assert_eq!(video_status(VIDEO_FORMATS.len()), "all");
+}
+
+#[cfg(target_os = "windows")]
+pub use desktop::video_default;
+#[cfg(target_os = "linux")]
+pub mod associations;
+#[cfg(target_os = "linux")]
+pub use associations::video_default;

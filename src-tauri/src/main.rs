@@ -89,6 +89,9 @@ fn main() {
             updates::prepare_app_update,
             updates::discard_app_update,
             commands::open_default_apps,
+            commands::video_default,
+            #[cfg(target_os = "linux")]
+            commands::preview_video_defaults,
             #[cfg(target_os = "windows")]
             commands::open_app_installer,
             commands::read_settings,

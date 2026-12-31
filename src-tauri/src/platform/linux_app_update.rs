@@ -222,12 +222,12 @@ mod tests {
     }
     #[test]
     fn transaction_checks_target_architecture_and_package_version() {
-        let line = "mpvkit-bin\t0.2.0alpha3-1\tx86_64\t/tmp/mpvkit.pkg.tar.zst";
-        assert_eq!(parse_transaction(line, "0.2.0alpha3-1").unwrap().len(), 1);
-        assert!(parse_transaction(line, "0.2.0alpha4-1").is_err());
-        assert!(parse_transaction(&line.replace("x86_64", "aarch64"), "0.2.0alpha3-1").is_err());
-        assert!(parse_transaction("unexpected prompt", "0.2.0alpha3-1").is_err());
-        assert!(parse_transaction("other\t1\tany\t/repo/other", "0.2.0alpha3-1").is_err());
-        assert_eq!(package_version("0.2.0-rc.2"), "0.2.0rc2-1");
+        let line = "mpvkit-bin\t0.2.2alpha3-1\tx86_64\t/tmp/mpvkit.pkg.tar.zst";
+        assert_eq!(parse_transaction(line, "0.2.2alpha3-1").unwrap().len(), 1);
+        assert!(parse_transaction(line, "0.2.2alpha4-1").is_err());
+        assert!(parse_transaction(&line.replace("x86_64", "aarch64"), "0.2.2alpha3-1").is_err());
+        assert!(parse_transaction("unexpected prompt", "0.2.2alpha3-1").is_err());
+        assert!(parse_transaction("other\t1\tany\t/repo/other", "0.2.2alpha3-1").is_err());
+        assert_eq!(package_version("0.2.2-rc.2"), "0.2.2rc2-1");
     }
 }

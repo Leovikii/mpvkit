@@ -70,7 +70,6 @@ export const messages = {
   configFile: ["配置文件", "Configuration file"],
   retainedFile: ["保留", "Retained"],
   saved: ["已保存", "Saved"],
-  unsaved: ["未保存", "Unsaved"],
   openConfigDirectory: ["打开配置目录", "Open configuration folder"],
   openDirectory: ["打开", "Open"],
   applyChanges: ["应用更改","Apply changes"],
@@ -96,14 +95,14 @@ export const messages = {
   reapplyConfig: ["重新应用配置","Reapply configuration"],
   newerPreset: ["此预设需要更新版本的 MpvKit。请先更新应用。","This preset requires a newer version of MpvKit. Update the app first."],
   presetUpdated: ["预设已更新","Preset updated"],
-  presetUnapplied: ["可重新应用配置","Configuration can be reapplied"],
+  coreCurrent: ["MPV 已是最新版本，无需更新。", "MPV is up to date."],
+  coreInstalled: ["MPV 已安装。", "MPV is already installed."],
   reapplyConfigHint: ["按当前设置覆盖配置手改，无备份。", "Replaces manual configuration edits using current settings. No backup."],
   manualConfig: ["配置已手改，当前显示上次保存值。", "Manual edits detected. Showing last saved settings."],
   beforeConfig: ["修改前", "Before"],
   afterConfig: ["修改后", "After"],
   subtitleFont: ["霞鹜文楷屏幕阅读版", "LXGW WenKai Screen"],
 
-  working: ["处理中…","Working…"],
   packageInterrupted: ["包管理器窗口已提前关闭，未收到结果。", "Package manager window closed before reporting a result."],
   settings: ["设置","Settings"],
   advanced: ["高级选项", "Advanced options"],
@@ -129,7 +128,13 @@ export const messages = {
   balanced: ["均衡", "Balanced"],
   powerSaving: ["节能","Power saving"],
   highQuality: ["高画质", "High quality"],
-  defaultApps: ["默认应用", "Default apps"],
+  defaultApps: ["默认应用设置", "Default app settings"],
+  setDefault: ["设为默认播放器", "Set as default player"],
+  partialDefault: ["部分格式已关联", "Default for some formats"],
+  allDefault: ["已是默认播放器", "Default player"],
+  videoPreview: ["以下视频格式将使用 MPV 打开。当前默认应用如下。", "MPV will open these video formats. Current defaults are listed below."],
+  noDefault: ["未设置", "Not set"],
+  defaultsFailed: ["未能确认所有视频关联，请在默认应用设置中检查。", "Some associations could not be verified. Check your default app settings."],
 
   recoverHint: ["恢复上次未完成的操作。", "Recover the unfinished operation."],
   recover: ["恢复操作","Recover"],
@@ -165,6 +170,7 @@ export function translator(locale: Locale) {
 }
 export function errorKey(error: unknown): Key {
   const code = (error as {code?: string})?.code ?? "";
+  if (code === "video_defaults") return "defaultsFailed";
   if (code === "newer_preset") return "newerPreset";
   if (code === "installation_partial") return "partialInstallation";
   if (code === "core_unusable") return "coreUnusable";

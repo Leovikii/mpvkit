@@ -21,6 +21,8 @@ async fn blocking<T: Send + 'static>(
 }
 
 enum PendingOperation {
+    #[cfg(target_os = "linux")]
+    Defaults(platform::associations::Preview),
     Deployment(Box<crate::deploy::DeploymentPlan>),
     Recovery(Box<crate::deploy::RecoveryPlan>),
     Task(Box<crate::tasks::Plan>),
@@ -29,6 +31,8 @@ enum PendingOperation {
 impl PendingOperation {
     fn id(&self) -> &str {
         match self {
+            #[cfg(target_os = "linux")]
+            Self::Defaults(plan) => &plan.id,
             Self::Deployment(plan) => &plan.preview.id,
             Self::Recovery(plan) => &plan.preview.id,
             Self::Task(plan) => match plan.as_ref() {
@@ -95,6 +99,8 @@ pub async fn apply_deployment(
         "维护任务异常结束，请重新检查恢复状态。",
         move || {
             let kind = match &operation {
+                #[cfg(target_os = "linux")]
+                PendingOperation::Defaults(_) => "video-defaults",
                 PendingOperation::Deployment(_) => "save",
                 PendingOperation::Recovery(_) => "recover",
                 PendingOperation::Task(_) => "task",
@@ -103,6 +109,10 @@ pub async fn apply_deployment(
             crate::logging::record(&preview_id, kind, "apply", "started", None, None, 0);
             let result =
                 match operation {
+                    #[cfg(target_os = "linux")]
+                    PendingOperation::Defaults(plan) => plan
+                        .apply()
+                        .map(|_| crate::tasks::Outcome { stages: vec![] }),
                     PendingOperation::Deployment(plan) => crate::setup::execute(*plan)
                         .map(|_| crate::tasks::Outcome { stages: vec![] }),
                     PendingOperation::Recovery(plan) => crate::deploy::recover(*plan)
@@ -248,6 +258,29 @@ pub async fn log_problem(code: String, phase: String) {
 #[tauri::command]
 pub fn logs_available() -> bool {
     crate::logging::available()
+}
+
+#[tauri::command]
+pub async fn video_default() -> Option<&'static str> {
+    tauri::async_runtime::spawn_blocking(platform::video_default)
+        .await
+        .ok()
+        .flatten()
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub async fn preview_video_defaults(
+    state: State<'_, PendingDeployment>,
+) -> Result<platform::associations::Preview> {
+    let plan = blocking(
+        "integration",
+        "无法读取默认应用。",
+        platform::associations::preview,
+    )
+    .await?;
+    *lock(&state.0, "integration")? = Some(PendingOperation::Defaults(plan.clone()));
+    Ok(plan)
 }
 
 #[tauri::command]

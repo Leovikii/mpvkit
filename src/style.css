@@ -11,6 +11,18 @@ html:root[data-mantine-color-scheme='dark'] {
   --mantine-color-gray-light: rgba(255, 255, 255, 0.08);
   --mantine-color-gray-light-hover: rgba(255, 255, 255, 0.12);
   --mantine-color-gray-light-color: #c9c9c9;
+  --mantine-color-orange-light: rgba(250, 179, 135, 0.14);
+  --mantine-color-orange-light-hover: rgba(250, 179, 135, 0.20);
+  --mantine-color-orange-light-color: #FAB387;
+  --mantine-color-red-light: rgba(243, 139, 168, 0.14);
+  --mantine-color-red-light-hover: rgba(243, 139, 168, 0.20);
+  --mantine-color-red-light-color: #F38BA8;
+  --mantine-color-green-light: rgba(166, 227, 161, 0.14);
+  --mantine-color-green-light-hover: rgba(166, 227, 161, 0.20);
+  --mantine-color-green-light-color: #A6E3A1;
+  --mantine-color-yellow-light: rgba(249, 226, 175, 0.14);
+  --mantine-color-yellow-light-hover: rgba(249, 226, 175, 0.20);
+  --mantine-color-yellow-light-color: #F9E2AF;
   --surface-card: #2d2d2d;
   --surface-code: #191919;
   --border-subtle: #ffffff1f;
@@ -32,7 +44,7 @@ body { background: transparent; margin: 0; overflow: hidden; }
 /* Auto-height buttons need the full line box, including CJK glyphs and Latin descenders. */
 .mantine-Button-label { height:auto; line-height:1.5; text-box-trim:none; white-space:normal; }
 .save-bar > div { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
-.save-bar { background:var(--surface-card); flex-shrink:0; padding:12px 24px; border-top:1px solid var(--mantine-color-default-border); }
+.save-bar { background:var(--surface-card); flex-shrink:0; padding:12px 24px; border-top:1px solid var(--border-subtle); }
 @media (max-width:520px) { .page-padding { padding:24px 16px; } .save-bar { padding-inline:16px; } }
 .setting-row .mantine-Text-root { overflow-wrap:anywhere; }
 .page-surface .mantine-Paper-root { background: var(--surface-card); border-color: var(--border-subtle); }
@@ -62,7 +74,12 @@ a { color: var(--mantine-color-anchor); }
 .changes li { display:flex; flex-direction:column; gap:4px; padding:8px 0; }
 .changes span { color:var(--mantine-color-dimmed); font-size:12px; }
 
-.update-notes { font:inherit; margin:0; }
+.update-notes { font:inherit; margin:0; overflow-wrap:anywhere; }
+.update-notes > * { margin:0 0 8px; }
+.update-notes h2 { font-size:1rem; }
+.update-notes h3 { font-size:0.9375rem; }
+.update-notes ul { padding-inline-start:20px; }
+.update-notes code { background:var(--surface-code); padding:2px 4px; border-radius:4px; }
 
 /* Dialog surfaces and spacing are independent of page cards. */
 .dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px; }
@@ -72,7 +89,7 @@ a { color: var(--mantine-color-anchor); }
 .task-dialog-body { display:flex; flex-direction:column; min-height:0; overflow:hidden; padding:0; }
 .task-dialog-scroll { min-height:0; }
 .task-dialog-padding { padding:0 16px 16px; }
-.task-footer { flex-shrink:0; padding:16px; border-top:1px solid var(--mantine-color-default-border); background:var(--mantine-color-body); }
+.task-footer { flex-shrink:0; padding:16px; border-top:1px solid var(--border-subtle); background:var(--mantine-color-body); }
 .task-progress { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
 
 .app-shell[data-material="true"] { background:transparent; }
@@ -86,6 +103,6 @@ a { color: var(--mantine-color-anchor); }
 
 @media (forced-colors: active) {
   .page-surface { background:Canvas; color:CanvasText; }
-  .page-surface .mantine-Paper-root,.task-footer,.save-bar,.mantine-Badge-root,pre { background:Canvas !important; color:CanvasText; border:1px solid CanvasText; }
+  .page-surface .mantine-Paper-root,.task-footer,.save-bar,.mantine-Badge-root,.mantine-Alert-root,pre { background:Canvas !important; color:CanvasText; border:1px solid CanvasText; }
   .mantine-ScrollArea-thumb { background:ButtonText; opacity:1; }
 }

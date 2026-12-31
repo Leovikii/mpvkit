@@ -14,7 +14,7 @@ const SIGNATURE: &str = include_str!("../../../scripts/fixtures/updater/payload.
 #[test]
 fn plugin_download_verifies_bytes_and_rejects_network_and_signature_failures() {
     let mut context = tauri::test::mock_context(tauri::test::noop_assets());
-    context.package_info_mut().version = "0.1.0".parse().unwrap();
+    context.package_info_mut().version = "0.2.2".parse().unwrap();
     context.config_mut().plugins.0.insert(
         "updater".into(),
         serde_json::json!({
@@ -42,7 +42,7 @@ fn plugin_download_verifies_bytes_and_rejects_network_and_signature_failures() {
         let version = if case == "wrong-version" {
             "9.0.0"
         } else {
-            "0.2.0-alpha.2"
+            "0.2.3"
         };
         let manifest = serde_json::to_vec(&serde_json::json!({
             "version": version,

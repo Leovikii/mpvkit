@@ -164,7 +164,7 @@ fn inspect(root: Option<&Path>, hash_file: fn(&Path) -> Result<Option<String>>) 
             report.preset_status = Some("newer");
         } else if report.configuration_installed {
             report.preset_status = match m.preset_revision {
-                None => Some("unknown"),
+                None => Some("outdated"),
                 Some(revision) if revision < config::PRESET_REVISION => Some("outdated"),
                 _ => None,
             };
@@ -271,7 +271,8 @@ mod tests {
         let manifest_path = root.join(".mpvkit/install.json");
         let mut manifest = deploy::status(&root).unwrap().manifest.unwrap();
         for (revision, expected) in [
-            (None, Some("unknown")),
+            (None, Some("outdated")),
+            (Some(5), Some("outdated")),
             (Some(0), Some("outdated")),
             (Some(config::PRESET_REVISION + 1), Some("newer")),
             (Some(config::PRESET_REVISION), None),

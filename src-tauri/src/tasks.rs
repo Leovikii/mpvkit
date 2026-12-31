@@ -20,6 +20,7 @@ pub struct Preview {
 pub struct Stage {
     pub name: &'static str,
     pub success: bool,
+    pub unchanged: Option<&'static str>,
     pub exit_code: Option<i32>,
     pub output: String,
     pub error: Option<AppError>,
@@ -34,6 +35,7 @@ impl Stage {
         Self {
             name: "configuration",
             success: result.is_ok(),
+            unchanged: None,
             exit_code: None,
             output: String::new(),
             error: result.err(),
@@ -233,22 +235,24 @@ fn core_stage(action: &str, task: &str) -> Stage {
         Ok(outcome) => (outcome.exit_code, outcome.output, None),
         Err(e) => (None, String::new(), Some(e)),
     };
+    #[cfg(target_os = "windows")]
+    let unchanged = platform::core::unchanged(action, exit_code, detected);
+    #[cfg(target_os = "linux")]
+    let unchanged = None;
+    let success = error.is_none() && (exit_code == Some(0) || unchanged.is_some());
     logging::record(
         task,
         action,
         "core",
-        if exit_code == Some(0) && error.is_none() {
-            "success"
-        } else {
-            "failed"
-        },
+        if success { "success" } else { "failed" },
         error.as_ref().map(|e| e.code),
         exit_code,
         started.elapsed().as_millis() as u64,
     );
     Stage {
         name: "core",
-        success: exit_code == Some(0) && error.is_none(),
+        success,
+        unchanged,
         exit_code,
         output,
         error,
@@ -388,6 +392,7 @@ mod tests {
         Stage {
             name: "core",
             success: false,
+            unchanged: None,
             exit_code: Some(1),
             output: "native failure".into(),
             error: None,

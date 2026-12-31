@@ -1,3 +1,4 @@
+import { ReleaseNotes } from "./release-notes";
 import { ActionModal, SettingRow } from "./shared";
 import { Badge, Alert, Button, Group, Switch, Text } from "@mantine/core";
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -79,11 +80,11 @@ export function useAppUpdates(props: {
     } catch (cause) { setProblem(cause); setPrepared(null); void invoke("log_problem",{code:(cause as {code?:string})?.code??"update_failed",phase:preparing?"update-prepare":"update-install"}).catch(()=>{}); }
     finally { active.current = false; setProgress(null); }
   }
-  const status = completed ? t("updateComplete") : failed ? t("updateCheckFailed") : result?.status === "noRelease" ? t("noStableRelease") : result?.status === "current" ? t("upToDate") : update ? t("newAppVersion", { version: update.version }) : "";
+  const status = checking ? t("checkingUpdate") : completed ? t("updateComplete") : failed ? t("updateCheckFailed") : result?.status === "noRelease" ? t("noStableRelease") : result?.status === "current" ? t("upToDate") : update ? t("newAppVersion", { version: update.version }) : "";
   const phaseText = progress?.phase === "verify" ? t("verifyingUpdate") : progress?.phase === "prepare" ? t("preparingUpdate") : progress?.phase === "install" ? t(update?.method === "pacman" ? "authorizingUpdate" : "installingUpdate") : t("downloadingUpdate");
   const date = update?.date ? new Date(update.date) : null;
   const about = <>
-    <SettingRow label={<Group gap={8}>{t("appUpdate")}<Badge variant="light" color="gray">{props.version}</Badge></Group>} description={status && <Badge variant="light" color={failed?"orange":update?"brand":"gray"} role="status" aria-live="polite" mt={4}>{status}</Badge>}>
+    <SettingRow label={<Group gap={8}>{t("appUpdate")}<Badge variant="light" color="gray">{props.version}</Badge></Group>} description={<div style={{minHeight:"1.5rem"}}>{status && <Badge variant="light" color={failed?"orange":update?"brand":"gray"} role="status" aria-live="polite" mt={4}>{status}</Badge>}</div>}>
         <Button type="button" variant="default" disabled={!props.desktop || !props.ready || checking || running || completed || props.blocked || props.saving} onClick={() => void check()}>{t(checking ? "checkingUpdate" : "checkUpdates")}</Button>
         {update && <Button type="button" variant="default" disabled={props.blocked} onClick={() => setShown(true)}>{t("viewUpdate")}</Button>}
     </SettingRow>
@@ -103,7 +104,7 @@ export function useAppUpdates(props: {
       <Group gap={8}><Badge color="gray" variant="light">{props.version}</Badge>→<Badge variant="light">{update.version}</Badge></Group>
         {date && !Number.isNaN(date.getTime()) && <Text size="sm" c="dimmed" mt={4}>{new Intl.DateTimeFormat(props.locale, { dateStyle: "long" }).format(date)}</Text>}
         <Text fw={600} size="sm" mt="lg" mb={8}>{t("releaseNotes")}</Text>
-        <pre className="update-notes" tabIndex={0} aria-label={t("releaseNotes")}>{update.notes || t("noReleaseNotes")}</pre>
+        <section className="update-notes" aria-label={t("releaseNotes")}><ReleaseNotes text={update.notes || t("noReleaseNotes")} /></section>
         {props.dirty && !completed && <Alert color="orange" mt="md">{t("updateDraft")}</Alert>}
         {!completed && <Text size="sm" c="dimmed" mt="md">{t("updateExit")}</Text>}
         {prepared && !completed && <><Text fw={600} size="sm" mt="md">{t("installationPreview")}</Text><pre className="update-notes" tabIndex={0}>{prepared.changes.join("\n")}</pre></>}

@@ -1,4 +1,4 @@
-import { ActionModal, SettingRow } from "./shared";
+import { ActionModal, SettingRow, FolderIcon, GithubIcon, BackIcon, SettingsIcon } from "./shared";
 import { Badge, Alert, ActionIcon, Button, Checkbox, MantineProvider, Modal, NativeSelect, Paper, AppShell, ScrollArea, Tooltip, Accordion, Group, Transition, Text, Title, createTheme } from "@mantine/core";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -65,7 +65,7 @@ export function App() {
   const dark = !environment.highContrast && (appSettings.theme === "system" ? environment.dark : appSettings.theme === "dark");
   const linux = info.platform === "linux";
   const fontFamily = linux ? 'system-ui, "Noto Sans CJK SC", sans-serif' : '"Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif';
-  const theme = useMemo(() => createTheme({ ...brandTheme, respectReducedMotion: true, radius:{sm:"4px"}, components: { Badge: Badge.extend({defaultProps:{radius:"sm",fw:500}}), Accordion: Accordion.extend({defaultProps:{transitionDuration:180}}), Modal: Modal.extend({defaultProps:{radius:8,centered:true,transitionProps:{transition:"fade",duration:160,exitDuration:120}}}), Tooltip: Tooltip.extend({defaultProps:{transitionProps:{transition:"fade",duration:120,exitDuration:90}}}), Button: Button.extend({
+  const theme = useMemo(() => createTheme({ ...brandTheme, respectReducedMotion: true, radius:{sm:"4px"}, components: { Checkbox: Checkbox.extend({vars: () => ({root: dark ? {"--checkbox-icon-color":"#1E1E2E"} : {}})}), Badge: Badge.extend({defaultProps:{radius:"sm",fw:500}}), Accordion: Accordion.extend({defaultProps:{transitionDuration:180}}), Modal: Modal.extend({defaultProps:{radius:8,centered:true,transitionProps:{transition:"fade",duration:160,exitDuration:120}}}), Tooltip: Tooltip.extend({defaultProps:{transitionProps:{transition:"fade",duration:120,exitDuration:90}}}), Button: Button.extend({
     defaultProps: {fw:400, size:"sm"},
     vars: (theme, {variant = "filled", color = theme.primaryColor}) => ({
       root: dark && variant === "filled" && color === theme.primaryColor
@@ -101,6 +101,13 @@ export function App() {
     if (!themeOnly) setEnvironment(next);
     applyAppearance(await invoke<Appearance>("apply_appearance"));
   }
+  const [videoDefault, setVideoDefault] = useState<"none"|"partial"|"all"|null>(null);
+  const defaultQuery = useRef(0), hasPlayer = useRef(false);
+  async function refreshDefault() {
+    const token = ++defaultQuery.current;
+    const status = await invoke<typeof videoDefault>("video_default").catch(()=>null);
+    if (token === defaultQuery.current) setVideoDefault(status);
+  }
   async function refresh() {
     const token = ++revision.current;
     lastRefresh.current = Date.now();
@@ -109,6 +116,9 @@ export function App() {
     catch (cause) { if(token===revision.current)setReport(previous=>previous?{...previous,playerReady:false,componentsReady:false}:null); throw cause; }
     if (token !== revision.current) return state;
     setReport(state);
+    hasPlayer.current = state.playerInstalled;
+    if (state.playerInstalled) void refreshDefault();
+    else { defaultQuery.current++; setVideoDefault(null); }
     return state;
   }
   async function loadDraft() {
@@ -133,6 +143,7 @@ export function App() {
     const focus = () => {
       update();
       if (desktop && !busyRef.current && Date.now() - lastRefresh.current >= 2000) void refresh().catch(setError);
+      else if (desktop && !busyRef.current && hasPlayer.current) void refreshDefault();
     };
     window.addEventListener("focus", focus);
     const timer = window.setInterval(() => update(true), 15000);
@@ -148,11 +159,23 @@ export function App() {
     busyRef.current = true; setBusy(true); setError(null);
     try { await action(); } finally { busyRef.current = false; setBusy(false); }
   }
+  async function openExternal(command: string) {
+    setError(null);
+    try {
+      await invoke(command);
+      if (command === "open_logs_directory") setLogsAvailable(await invoke<boolean>("logs_available"));
+    } catch (cause) { reportFailure(cause); }
+  }
+  function reportFailure(cause: unknown) {
+    const {code, phase} = (cause ?? {}) as {code?:string;phase?:string};
+    setError(cause);
+    void invoke("log_problem", {code:code??"operation_failed",phase:phase??"task"}).catch(()=>{});
+  }
   async function run(action: () => Promise<void>) {
     if (busyRef.current) return;
     if (!preview) previewOrigin.current = document.activeElement as HTMLElement;
     busyRef.current = true; setBusy(true); setError(null);
-    try { await action(); } catch (cause) { setError(cause); void invoke("log_problem",{code:(cause as {code?:string})?.code??"operation_failed",phase:(cause as {phase?:string})?.phase??"task"}).catch(()=>{}); await refresh().catch(()=>{}); }
+    try { await action(); } catch (cause) { reportFailure(cause); await refresh().catch(()=>{}); }
     finally { busyRef.current = false; setBusy(false); }
   }
   function go(next: typeof page) {
@@ -182,6 +205,15 @@ export function App() {
       const [deployment,data] = await invoke<[Deployment,ConfigurationPreview]>("preview_settings",{settings:draft,replaceManual:true});
       setConfiguration(data); setSelectedFile(data.files[0].path);
       setPreview({kind:"playback",data:deployment});
+    });
+  }
+  async function chooseDefaults() {
+    if (!linux || videoDefault === null || videoDefault === "all") return openExternal("open_default_apps");
+    retryPreview.current = chooseDefaults;
+    setTaskTitle("setDefault"); setTaskDone(false); setExecuting(false); setOutcome(null);
+    await run(async () => {
+      setPreview({kind:"download",data:null});
+      setPreview({kind:"defaults",data:await invoke("preview_video_defaults")});
     });
   }
   async function core(action: "install" | "upgrade" | "uninstall") {
@@ -268,8 +300,7 @@ export function App() {
       </Group>}>
       {report && (!report.playerInstalled ? action("installCore",()=>void core("install")) : <>
         {action("upgradeCore",()=>void core("upgrade"))}
-        {action("defaultApps",()=>void run(async()=>{await invoke("open_default_apps");}))}
-        <Button type="button" variant="subtle" color={dark?"red.3":"red.8"} disabled={blocked} onClick={()=>void core("uninstall")}>{t("uninstallAction")}</Button>
+        <Button type="button" variant="subtle" color="red" disabled={blocked} onClick={()=>void core("uninstall")}>{t("uninstallAction")}</Button>
       </>)}
     </SettingRow></Paper>;
   }
@@ -277,7 +308,7 @@ export function App() {
     const hint = t(qualityHint[draft.profile]??"balancedHint");
     return <>
       {report?.recoveryRequired && <Alert color="orange" mb="md">{t("recovery")}<div className="actions">{action("recover",()=>void recover())}</div></Alert>}
-      {newerPreset ? <Alert color="orange" role="status" aria-live="polite" mb="md">{t("newerPreset")}</Alert> : report?.configurationInstalled&&report.presetStatus&&<Alert role="status" aria-live="polite" mb="md"><Text size="sm">{t(report.presetStatus==="outdated"?"presetUpdated":"presetUnapplied")}</Text><div className="actions">{action("reapplyConfig",()=>void installOnly(true),false,!configurationReady)}</div></Alert>}
+      {newerPreset ? <Alert color="orange" role="status" aria-live="polite" mb="md">{t("newerPreset")}</Alert> : report?.configurationInstalled&&report.presetStatus&&<Alert role="status" aria-live="polite" mb="md"><Text size="sm">{t("presetUpdated")}</Text><div className="actions">{action("reapplyConfig",()=>void installOnly(true),false,!configurationReady)}</div></Alert>}
       {report?.configurationModified&&<Alert color="yellow" mb="md">{t("manualConfig")}</Alert>}
       <Paper withBorder className="section">
         <SettingRow label={t("quality")} id="quality" description={hint}><NativeSelect aria-labelledby="quality-label" value={draft.profile} disabled={configBlocked} data={Object.entries(profileKey).map(([value,k])=>({value,label:t(k)}))} onChange={e=>{const profile=e.currentTarget.value;setDraft(d=>({...d,profile}));}}/></SettingRow>
@@ -299,7 +330,7 @@ export function App() {
         </Paper>
       </section>
       <Paper withBorder className="section"><Fold title={t("advanced")}>
-        <SettingRow label={t("openConfigDirectory")} description={report?.configDirectory}>{action("openDirectory",()=>void run(async()=>{await invoke("open_config_directory");}),false,blocked||!report?.configDirectoryExists)}</SettingRow>
+        <SettingRow label={t("openConfigDirectory")} description={report?.configDirectory}>{action("openDirectory",()=>void openExternal("open_config_directory"),false,blocked||!report?.configDirectoryExists)}</SettingRow>
         {report?.configurationInstalled&&<SettingRow label={t("modifiedAt")}><Text size="sm">{time(report.configModifiedAt)}</Text></SettingRow>}
         {report?.configurationInstalled&&<div className="actions">{action("reapplyConfig",()=>void installOnly(true),false,!configurationReady)}</div>}
         <Fold title={t("sources")}>{assets.map(a=><div className="source-item" key={a.id}><Group gap={8}><Text size="sm">{a.id}</Text><Badge variant="light" color="gray" title={a.version}>{a.id==="thumbfast"?a.version.slice(0,7):a.version}</Badge></Group><code>{a.url}</code><code>SHA-256 {a.sha256}</code></div>)}</Fold>
@@ -313,8 +344,8 @@ export function App() {
       <SettingRow label={t("theme")} id="app-theme"><NativeSelect aria-labelledby="app-theme-label" value={appSettings.theme} data={[{value:"system",label:t("system")},{value:"light",label:t("light")},{value:"dark",label:t("dark")}]} disabled={blocked||appSaving} onChange={e=>void saveApp({...appSettings,theme:e.currentTarget.value})}/></SettingRow>
       </Paper>{coreSettings()}<Paper withBorder className="section">{updates.about}</Paper>
       <Group gap={8} justify="space-between">
-        <Button type="button" variant="subtle" leftSection={<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 7a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 10h20"/></svg>} disabled={blocked} onClick={()=>void run(async()=>{await invoke("open_logs_directory");setLogsAvailable(await invoke<boolean>("logs_available"));})}>{t("openLogs")}</Button>
-        <Button component="a" href="https://github.com/Leovikii/mpvkit" target="_blank" rel="noreferrer" onClick={e=>{if(desktop){e.preventDefault();void run(async()=>{await invoke("open_repository");});}}} variant="subtle" aria-label={t("githubRepository")} leftSection={<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.77-.24.77-.54v-2.1c-3.13.68-3.79-1.33-3.79-1.33-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 1.72 2.63 1.22 3.27.93.1-.73.39-1.22.71-1.5-2.5-.28-5.13-1.25-5.13-5.57 0-1.23.44-2.23 1.16-3.02-.12-.28-.5-1.43.11-2.98 0 0 .95-.3 3.08 1.15A10.7 10.7 0 0 1 12 6.1c.95 0 1.9.13 2.8.38 2.14-1.45 3.08-1.15 3.08-1.15.62 1.55.23 2.7.12 2.98.72.79 1.15 1.79 1.15 3.02 0 4.33-2.63 5.29-5.14 5.57.4.35.76 1.03.76 2.08v3.1c0 .3.2.65.78.54A11.2 11.2 0 0 0 12 .8Z"/></svg>}>Leovikii</Button>
+        <Button type="button" variant="subtle" color="gray" leftSection={FolderIcon} disabled={blocked} onClick={()=>void openExternal("open_logs_directory")}>{t("openLogs")}</Button>
+        <Button component="a" href="https://github.com/Leovikii/mpvkit" target="_blank" rel="noreferrer" onClick={e=>{if(desktop){e.preventDefault();void openExternal("open_repository");}}} variant="subtle" color="gray" aria-label={t("githubRepository")} leftSection={GithubIcon}>Leovikii</Button>
       </Group>{!logsAvailable&&<Text size="sm" c="dimmed">{t("logsUnavailable")}</Text>}
     </>;
   }
@@ -322,6 +353,10 @@ export function App() {
     if (!preview) return null;
 
     if(preview.kind==="download")return null;
+    if (preview.kind === "defaults") return <>
+      <Text size="sm">{t("videoPreview")}</Text>
+      {preview.data.current.map(([ext,app])=><Group justify="space-between" mt={8} key={ext}><code>{ext}</code><Text size="sm" className="path">{app||t("noDefault")}</Text></Group>)}
+    </>;
     if (preview.kind === "install") {
       const data = preview.data;
       return <>
@@ -340,20 +375,22 @@ export function App() {
       {preview?.kind!=="playback"&&data.configurationDiffs.map(diff=><Fold key={diff.path} title={diff.path}>{diff.before&&<><Text size="sm">{t("beforeConfig")}</Text><pre>{diff.before}</pre></>}<Text size="sm">{t("afterConfig")}</Text><pre>{diff.after}</pre></Fold>)}
     </>;
   }
-  const hasConflicts = preview && preview.kind !== "download" && preview.data.conflicts.length > 0;
-  const previewAction: Key = preview?.kind==="install" ? preview.data.kind==="reapply" ? "reapplyConfig" : preview.data.kind==="remove" ? "uninstallAction" : preview.data.kind==="core" ? preview.data.coreAction==="uninstall" ? "uninstallAction" : preview.data.coreAction==="upgrade" ? "upgradeCore" : "install" : "install" : preview?.kind==="playback" ? "saveConfig" : "applyChanges";
+  const hasConflicts = preview && preview.kind !== "download" && preview.kind !== "defaults" && preview.data.conflicts.length > 0;
+  const previewAction: Key = preview?.kind==="defaults" ? "setDefault" : preview?.kind==="install" ? preview.data.kind==="reapply" ? "reapplyConfig" : preview.data.kind==="remove" ? "uninstallAction" : preview.data.kind==="core" ? preview.data.coreAction==="uninstall" ? "uninstallAction" : preview.data.coreAction==="upgrade" ? "upgradeCore" : "install" : "install" : preview?.kind==="playback" ? "saveConfig" : "applyChanges";
   return <MantineProvider theme={theme} forceColorScheme={dark?"dark":"light"}>
     <AppShell padding={0} className="app-shell" data-material={material} data-high-contrast={environment.highContrast}>
       <AppShell.Main component="div"><main id="main-content" className="page-surface" aria-busy={busy||booting}><PageEntrance key={page}><ScrollArea className="page-scroll" scrollbars="y" type="auto" scrollbarSize={8} viewportProps={{tabIndex:0,role:"region","aria-label":t(page)}}><div className="page-padding">
         <Group className="page-heading" justify="space-between" wrap="nowrap">
-          {page==="settings"&&<Tooltip label={t("back")} events={{hover:true,focus:true,touch:false}}><ActionIcon size="lg" color="gray" ref={navigationButton} type="button" variant="subtle" aria-label={t("back")} onClick={()=>go("configuration")}><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M20 12H4m7-7-7 7 7 7" strokeLinecap="round" strokeLinejoin="round"/></svg></ActionIcon></Tooltip>}
+          {page==="settings"&&<Tooltip label={t("back")} events={{hover:true,focus:true,touch:false}}><ActionIcon size="lg" color="gray" ref={navigationButton} type="button" variant="subtle" aria-label={t("back")} onClick={()=>go("configuration")}>{BackIcon}</ActionIcon></Tooltip>}
           <Title order={1}>{t(page)}</Title>
-          {page==="configuration"&&<Button ref={navigationButton} type="button" variant="subtle" color="gray" onClick={()=>go("settings")} leftSection={<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M10 2h4l.6 2.6a8 8 0 0 1 2.5 1.5l2.6-.8 2 3.4-2 1.9a8 8 0 0 1 0 2.8l2 1.9-2 3.4-2.6-.8a8 8 0 0 1-2.5 1.5L14 22h-4l-.6-2.6a8 8 0 0 1-2.5-1.5l-2.6.8-2-3.4 2-1.9a8 8 0 0 1 0-2.8l-2-1.9 2-3.4 2.6.8a8 8 0 0 1 2.5-1.5z"/><circle cx="12" cy="12" r="3.3"/></svg>}>{t("settings")}</Button>}
+          {page==="configuration"&&<Button ref={navigationButton} type="button" variant="subtle" color="gray" onClick={()=>go("settings")} leftSection={SettingsIcon}>{t("settings")}</Button>}
         </Group>
-        {!desktop&&<Alert mb="md">{t("webOnly")}</Alert>}{busy&&!preview&&!progress&&<Text role="status" mb="md">{t("working")}</Text>}
+        {!desktop&&<Alert mb="md">{t("webOnly")}</Alert>}
         {booting?<Text role="status">{t("loading")}</Text>:page==="configuration"?playback():appPreferences()}
         {error!=null&&!preview&&<Alert color="red" mt="md" role="alert">{failureText(error)}{action("retry",()=>void run(async()=>{if(!report)await boot();else await refresh();}))}<Fold title={t("details")}><pre>{JSON.stringify(error,null,2)}</pre></Fold>{!linux&&(error as {code?:string})?.code==="winget_missing"&&action("getWinget",()=>void invoke("open_app_installer").catch(setError))}</Alert>}
-      </div></ScrollArea>{page==="configuration"&&<footer className="save-bar"><div><Text size="sm" c="dimmed">{t(dirty?"unsaved":report?.configurationInstalled?"saved":"notInstalled")}</Text><Group gap={8} justify="flex-end">
+      </div></ScrollArea>{page==="configuration"&&<footer className="save-bar"><div>
+        {report?.playerInstalled && <Button type="button" className="video-default" disabled={blocked} variant={videoDefault==="all"?"subtle":"default"} color={videoDefault==="all"?"green":"gray"} onClick={()=>void chooseDefaults()} leftSection={videoDefault==="all"?<span aria-hidden="true">✓</span>:undefined}>{t(videoDefault==="all"?"allDefault":videoDefault==="partial"?"partialDefault":videoDefault==="none"?"setDefault":"defaultApps")}</Button>}
+        <Group gap={8} justify="flex-end">
         {report?.generation&&(!enhancementsReady||enhancementsOutdated||!report.settingsReady)&&action("repairInstallation",()=>void installOnly(),false,configBlocked)}
         {report?.generation?action("uninstall",()=>void uninstall()):action("quickInstall",()=>void installOnly(),true,configBlocked)}
         {report?.configurationInstalled&&(dirty||report.configurationModified)&&action("saveConfig",()=>void prepareSettings(),true,!configurationReady)}
@@ -370,9 +407,10 @@ export function App() {
           {busy&&progress?.phase==="download" ? <Button type="button" variant="default" onClick={()=>void invoke("cancel_component_download").catch(setError)}>{t("cancel")}</Button> : <Button type="button" variant="default" data-autofocus disabled={busy} onClick={dismissTask}>{t(taskDone||error!=null?"close":"cancel")}</Button>}
         </Group>
     </>}>
-    {taskDone ? <div role="status" aria-live="polite">{outcome?.stages.length ? outcome.stages.map((stage,index)=><Alert key={index} color={stage.success?"green":"orange"} mb="sm" title={t(stage.name==="core"?"coreResult":"configState")}>
-        {t(stage.success?"done":"stageFailed")}{stage.exitCode!==null&&<Text size="sm">{t("exitCode",{code:stage.exitCode})}</Text>}{stage.output&&<Fold title={t("details")}><pre>{stage.output}</pre></Fold>}{stage.error&&<Text size="sm">{failureText(stage.error)}</Text>}{stage.name==="core"&&stage.detected!==null&&<Text size="sm">{t(stage.detected?"coreStillInstalled":"coreNotDetected")}</Text>}
+    {taskDone ? <div role="status" aria-live="polite">{outcome?.stages.length ? outcome.stages.map((stage,index)=><Alert key={index} role={stage.success?"status":"alert"} color={stage.success?"green":"orange"} mb="sm" title={t(stage.name==="core"?"coreResult":"configState")}>
+        {stage.unchanged ? t(stage.unchanged==="current"?"coreCurrent":"coreInstalled") : <>{t(stage.success?"done":"stageFailed")}{stage.exitCode!==null&&<Text size="sm">{t("exitCode",{code:stage.exitCode})}</Text>}{stage.output&&<Fold title={t("details")}><pre>{stage.output}</pre></Fold>}{stage.error&&<Text size="sm">{failureText(stage.error)}</Text>}{stage.name==="core"&&stage.detected!==null&&<Text size="sm">{t(stage.detected?"coreStillInstalled":"coreNotDetected")}</Text>}</>}
         </Alert>) : t(preview?.kind==="playback"?"saved":"done")}</div> : previewContent()}
+      {!taskDone && taskTitle==="setDefault" && !busy && <Button type="button" variant="default" mt="md" onClick={()=>void openExternal("open_default_apps")}>{t("defaultApps")}</Button>}
       {!taskDone&&preview?.kind==="playback"&&report?.configurationModified&&<Alert color="yellow" mt="md">{t("overwriteHint")}</Alert>}
       {!taskDone&&configuration&&preview?.kind==="playback"&&<Fold title={t("viewConfig")}>
         <NativeSelect label={t("configFile")} value={selectedFile} data={configuration.files.map(f=>({value:f.path,label:f.path}))} onChange={e=>setSelectedFile(e.currentTarget.value)}/>

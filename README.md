@@ -59,7 +59,8 @@ sudo pacman -U ./mpvkit-bin-<version>-1-x86_64.pkg.tar.zst
 
 - Pick a **Quality** preset (**Balanced** is recommended for everyday use).
 - Click **Install all**. If MPV is missing, MpvKit opens your system package manager (`WinGet` or `Pacman`) first, then installs the configuration and playback extras.
-- Open videos with system MPV as usual—MpvKit never overrides your default player automatically.
+- Once MPV is installed, the bottom left of **Configuration** shows whether MPV opens all, some or none of the supported video formats (MP4, MKV, WebM, AVI, MOV and MPEG). Choose **Set as default player** or **Default for some formats** to change them.
+- Windows opens system settings for you to choose the defaults. On KDE, review the existing associations and confirm once to change those video formats. You can also open system settings. Return to MpvKit to refresh the status.
 
 ### 2. Daily Playback (Inside **MPV**)
 
@@ -69,7 +70,7 @@ sudo pacman -U ./mpvkit-bin-<version>-1-x86_64.pkg.tar.zst
 ### 3. Managing MPV & Updates (**Settings**)
 
 - **Display language & Appearance mode**: Follow your system or switch manually between Simplified Chinese / English and Light / Dark modes.
-- **MPV**: Click **Install** or **Update** to launch your native package manager directly, **Default apps** to open system file associations, or **Uninstall** to remove MPV while keeping your configuration.
+- **MPV**: Click **Install** or **Update** to launch your native package manager directly, or **Uninstall** to remove MPV while keeping your configuration.
 - **Application updates**: MpvKit checks for updates automatically and lets you update in-app (toggle **Include preview releases** to receive pre-release builds). On Windows, **Download and install** handles everything in one confirmation; on Arch Linux, review the Pacman preview and authorize when prompted.
 - **Updating presets & uninstalling**: When a new version includes preset changes, click **Reapply configuration** on the **Configuration** page to review and apply them. **Uninstall all** removes the MPV configuration folder after confirmation (removing system MPV is optional).
 
