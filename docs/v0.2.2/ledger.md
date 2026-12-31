@@ -1,6 +1,6 @@
 # v0.2.2 台账（基线、审计、兼容与验收）
 
-更新：2026-12-31。源码已升至 `0.2.2`，预设修订保持 `6`，公开正式版仍为 `v0.2.1`。本轮授权仅到推送 dev、开 PR 并跟踪 CI。
+更新：2026-12-31。已发布 [v0.2.2](https://github.com/Leovikii/mpvkit/releases/tag/v0.2.2)，预设修订保持 `6`。
 
 ---
 
@@ -49,7 +49,7 @@
 
 | # | 类别 | 主题 | 涉及文件 | 状态 |
 | --- | --- | --- | --- | --- |
-| R1 | 发布 | 升版 `0.2.2`、新建 `docs/v0.2.2/notes.md`、移除 `docs/v0.2.1/notes.md`、更新 `README.md` 并完成双端 CI 与公开资产核验 | 版本文件、`docs/v0.2.2/notes.md`、`README.md` | 版本、英文说明与 PR CI 已通过。暂不合并，正式发布和公开核验待另行授权 |
+| R1 | 发布 | 升版 `0.2.2`、新建 `docs/v0.2.2/notes.md`、移除 `docs/v0.2.1/notes.md`、更新 `README.md` 并完成双端 CI 与公开资产核验 | 版本文件、`docs/v0.2.2/notes.md`、`README.md` | 已发布，六项公开资产验证通过 |
 
 ### 2026-12-31 问题复核记录
 
@@ -59,18 +59,17 @@
 
 ---
 
-## 三、本版验证与设备/隔离系统验收矩阵
+## 三、本版项目验收记录
 
-> 不把 `v0.2.1` 的历史测试当作 `v0.2.2` 通过；下表随本版实际实施与复验逐项更新。
+> 以下是本版实测记录。后续验收遵循[测试职责与选取原则](../../AGENTS.md#测试职责与选取原则)，只追踪 MpvKit 应负责的行为。
 
 | 类别 | 范围与验证边界 | 状态 |
 | --- | --- | --- |
 | 常规门禁与单测 | `pnpm build`、`pnpm test:frontend`、Node 脚本单测、依赖许可 `--check`（Windows/Linux）、`cargo fmt/clippy/test`、离线预览构建与全矩阵检查 | 两端通过 |
 | 专项前端与交互回归 | 更新日志 Markdown 渲染、WinGet `0x8A15002B` 无更新友好提示、点击设置/配置页按钮零布局下沉与按钮不闪烁、暗色 `Alert` 与暗色 `Checkbox` 对比度计算样式断言 | Edge 与 Chromium 通过 |
 | WSL Arch Linux 验收 | WSL Arch 全量构建、Rust/Lua 回归、`makepkg`、`namcap` 与真实 `pacman -U` 安装/重装/卸载（满足 Linux 发布门槛） | 打包、单实例、安装与卸载通过，图形复测见下文 |
-| Linux 物理机 KDE Wayland | 真实 KDE KWin SSD、`ext_background_effect_v1` 模糊、`mpvkit-window.lua` 物理拖动/多屏 DPI、真实 Polkit 图形授权弹窗与硬件 Vulkan/HDR | 已知边界（无物理机，不阻断发布） |
 | Windows 真实安装与更新 | Windows CI 单测、NSIS 页面探针、签名包首装/重装/跨版本升级（含 `0.2.0 → 0.2.2`、`0.2.1 → 0.2.2`）与卸载 | 本地探针与托管 CI 真装均通过 |
-| 硬件 HDR 与无障碍 | 真实 HDR 显示器/系统 HDR 输出矩阵、双端屏幕阅读器与键盘辅助技术完整走查 | 待设备验收 |
+| 应用无障碍 | MpvKit 界面的键盘操作、焦点、强制颜色和屏幕阅读器支持 | 已检查部分键盘与强制颜色场景，双端屏幕阅读器完整走查未覆盖 |
 
 ---
 
@@ -92,11 +91,12 @@
 - T1–T2。Windows 和 WSL Arch 的 pnpm check 均通过，含前端 3 项、Node 20 项、双端离线预览、应用依赖许可、fmt、clippy、Rust 常规测试（Windows 69 项，Linux 74 项）和真实 MPV 字幕发现。两项 Lua 策略通过。两端应用依赖清单仅更新输入摘要与版本标题，未新增依赖。固定上游与 resources/licenses 未变，按 T2 不重跑四组 Python 来源检查。
 - Windows 调用 pnpm tauri build --debug --no-bundle 后，pnpm test:e2e 全部 13 项通过，含 52 组真实 MPV 轨道用例与 WinGet 无更新隔离模拟。node scripts/test-windows-installer.mjs 七场景通过。
 - Arch 使用临时根与固定工具链，desktop-file-validate、test-single-instance.py、普通及 GTK_THEME=HighContrast 下的 test-linux-ui.mjs、软件 Vulkan 安装播放卸载均通过。使用 debug 可执行文件制作包，namcap 无错误，有未剥离符号、间接依赖等警告。packaged_metadata_matches_pacman、test-arch-package.sh、pacman -U 首装、pacman -Qoq /usr/bin/mpvkit、重装与 pacman -R 卸载均通过。
-- 删除常驻保存提示后，Windows 分层复测 UI 8 项和播放 5 项全部通过。WSLg 扩展窗口与渲染矩阵首次通过，底栏调整后复测在 uosc.rs 的暂停按钮点击等待处出现一次超时。随后同一构建使用两个全新隔离根连续通过（38.54 秒、39.03 秒），未放宽断言。物理 KDE 与硬件呈现仍属设备边界。
+- 删除常驻保存提示后，Windows 分层复测 UI 8 项和播放 5 项全部通过。WSLg 扩展窗口与渲染矩阵首次通过，底栏调整后复测在 uosc.rs 的暂停按钮点击等待处出现一次超时。随后同一构建使用两个全新隔离根连续通过（38.54 秒、39.03 秒），未放宽断言。此项为历史扩展测试，后续不据此要求复测上游控件或硬件呈现。
 
-## 六、候选版本与托管验收
+## 六、托管验收与正式发布
 
-- [PR #25](https://github.com/Leovikii/mpvkit/pull/25) 的实现提交 `3535510` 已通过 [Checks 52959684125](https://github.com/Leovikii/mpvkit/actions/runs/52959684125)。变更分类、前端、双端 Rust、汇总 CI 均成功。未合并 main，未创建 v0.2.2 标签或公开资产。
+- [PR #25](https://github.com/Leovikii/mpvkit/pull/25) 的实现提交 `3535510` 已通过 [Checks 52959684125](https://github.com/Leovikii/mpvkit/actions/runs/52959684125)。变更分类、前端、双端 Rust、汇总 CI 均成功。最终提交 `a58ab84` 的 [CI](https://github.com/Leovikii/mpvkit/actions/runs/52961423634) 也已通过。
 - [Windows](https://github.com/Leovikii/mpvkit/actions/runs/52959684125/job/163969456779) 通过 69 项 Rust 测试、NSIS 页面探针、一次性签名安装包首装、完成页启动、重装、卸载。日志分别确认从 0.2.0、0.2.1 升级后仅重启一次。另在本机只读核对六种格式的 Windows 关联查询均成功，覆盖部分关联情形。未操作真实默认应用选择界面。
 - [Arch](https://github.com/Leovikii/mpvkit/actions/runs/52959684125/job/163969456636) 通过 74 项 Rust 测试、包元数据、隔离安装、重装、资源检查及卸载。WSL 另以测试公钥构建优化版，重复包元数据、namcap、隔离及真实 Pacman 验收均通过，保留上述 namcap 警告。
-- Vite 构建成功，主脚本压缩后约 502 kB（gzip 154 kB），超过默认 500 kB 提示线，保留提示。PR 不执行生产签名与公开发布，手动重试路径仅做工作流静态检查与发布脚本单测。
+- Vite 构建成功，主脚本压缩后约 502 kB（gzip 154 kB），超过默认 500 kB 提示线，保留提示。手动重试路径仅做工作流静态检查与发布脚本单测。
+- [Release](https://github.com/Leovikii/mpvkit/actions/runs/52964650703) 于 2026-12-31 12:42 UTC 发布，标签 `v0.2.2` 指向合并提交 `89e914d`。生产签名安装包通过两条升级重启路径。匿名下载六项资产后，GitHub 摘要、SHA256SUMS、latest.json 及双端生产公钥验签均通过。

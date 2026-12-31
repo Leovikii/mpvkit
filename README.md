@@ -14,6 +14,8 @@ A clean, lightweight desktop manager for installing, configuring, and updating *
 
 </div>
 
+MpvKit installs and configures the system MPV player. MPV handles playback and rendering. HDR output depends on your operating system, graphics driver and display.
+
 ## Preview
 
 <table>
